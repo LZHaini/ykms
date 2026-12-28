@@ -884,6 +884,18 @@
       '<span class="bar">|</span>',
       '<span>阅读 ' + p.minutes + ' 分钟</span>'
     ].join('');
+    var catName = p.category || '文章';
+    var headMeta =
+      '<div class="post-meta-row">' +
+      '<span class="pm-date">' + esc(fmtDate(p.date) || '未标注时间') + '</span>' +
+      '<span class="pm-sep">·</span>' +
+      '<span class="pm-time">阅读 ' + p.minutes + ' 分钟</span>' +
+      '<span class="pm-sep">·</span>' +
+      '<a class="pm-home" href="#/">返回列表</a>' +
+      '<button class="fav-btn post-fav' + (favHas(p.file) ? ' on' : '') + '" type="button"' +
+      ' data-fav="' + esc(p.file) + '" aria-pressed="' + (favHas(p.file) ? 'true' : 'false') + '">' +
+      (favHas(p.file) ? '★ 已收藏' : '☆ 收藏') + '</button>' +
+      '</div>';
 
     // 记住列表的位置，返回列表时回到原来那一页、原来那个滚动高度
     if ($('#listView') && !$('#listView').hidden) {
@@ -912,11 +924,10 @@
       '<figure class="post-cover"><img class="cover" data-file="' + esc(p.file) + '" src="' + coverUrl(p.file) +
       '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></figure>' +
       '<div class="post-head">' +
+      '<p class="post-kicker"><a class="post-cat" href="#/c/' + encodeURIComponent(catName) + '">' +
+      esc(catName) + '</a></p>' +
       '<h1>' + esc(p.title) + '</h1>' +
-      '<div class="crumb">' + crumb + '</div>' +
-      '<button class="fav-btn post-fav' + (favHas(p.file) ? ' on' : '') + '" type="button"' +
-      ' data-fav="' + esc(p.file) + '" aria-pressed="' + (favHas(p.file) ? 'true' : 'false') + '">' +
-      (favHas(p.file) ? '★ 已收藏' : '☆ 收藏') + '</button>' +
+      headMeta +
       '</div>' +
       '<div class="post-body">' + p.htm + '</div>' +
       postnav +

@@ -161,7 +161,7 @@ def slugify(title):
 
 
 # ---------------- SEO 附属文件：sitemap.xml / robots.txt / p/<文章>/index.html ----------------
-ASSET_VER = "20261228z3"
+ASSET_VER = "20261228z4"
 PAGES_DIR = "p"
 COVER_API = "https://api.elaina.cat/random/"   # 文章页封面随机图（与 assets/app.js 的 CFG.coverApi 保持一致）
 
@@ -431,8 +431,15 @@ PAGE_TPL = """<!doctype html>
       <div class="post-main">
         <figure class="post-cover"><img class="cover" data-file="{slug}" src="{cover}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></figure>
         <div class="post-head">
+          <p class="post-kicker"><a class="post-cat" href="../../#/c/{catq}">{cat}</a></p>
           <h1>{title}</h1>
-          <div class="crumb"><a href="../../">首页</a><span class="bar">|</span><span>{when}</span><span class="bar">|</span><span>阅读 {minutes} 分钟</span></div>
+          <div class="post-meta-row">
+            <span class="pm-date">{when}</span>
+            <span class="pm-sep">·</span>
+            <span class="pm-time">阅读 {minutes} 分钟</span>
+            <span class="pm-sep">·</span>
+            <a class="pm-home" href="../../">返回列表</a>
+          </div>
         </div>
         <div class="post-body">
 {body}
@@ -495,11 +502,16 @@ def write_pages():
         if when:
             d10 = when[:10]
             if re.match(r"^\d{4}-\d{2}-\d{2}$", d10):
-                when = d10.replace("-", "/") + when[10:]
+                when = d10.replace("/", "-")
+                when = when.replace("-", "/") + (p.get("date") or "").strip()[10:]
+            # 和前端一致：只到分钟，不显示秒
+            when = re.sub(r"^(\d{4}/\d{2}/\d{2} \d{2}:\d{2}):\d{2}$", r"\1", when)
         minutes = max(1, round(p.get("words", 0) / 400.0))
+        cat = (p.get("category") or "文章").strip() or "文章"
         text = PAGE_TPL.format(
             title=html_esc(title), desc=html_esc(desc), url=page_url(p),
             when=html_esc(when or "未标注时间"), minutes=minutes,
+            cat=html_esc(cat), catq=quote(cat),
             body=md_to_html(body), ver=ASSET_VER,
             # 每篇静态页给 cover 带上自己的 key，免得同 URL 被 CDN/浏览器缓存成同一张图
             cover=COVER_API + ("&" if "?" in COVER_API else "?") + "k=" + post_slug(p),

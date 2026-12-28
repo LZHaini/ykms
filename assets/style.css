@@ -410,7 +410,7 @@ mark{
 #postView, .about-box{
   background: var(--card-strong);
   border-radius: var(--radius);
-  padding: 26px 30px 30px;
+  padding: 30px 38px 34px;
   box-shadow: 0 2px 18px rgba(20,40,60,.09);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
@@ -511,15 +511,44 @@ mark{
   .postnav .pn.next{ text-align: left; }
 }
 
-.post-head{ padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.post-head{ padding-bottom: 18px; margin-bottom: 22px; border-bottom: 1px solid var(--line); }
 .post-head h1{
-  margin: 0 0 10px;
-  font-size: 24px;
+  margin: 0 0 14px;
+  font-size: 27px;
   font-weight: 700;
-  line-height: 1.45;
-  letter-spacing: -.005em;
+  line-height: 1.42;
+  letter-spacing: -.012em;
   color: #181b20;
 }
+/* 分类胶囊 + 信息行：像正式刊物那样，标题上面挂栏目、下面挂出版信息 */
+.post-kicker{ margin: 0 0 12px; }
+.post-cat{
+  display: inline-block;
+  padding: 3px 10px 2px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .1em;
+  line-height: 1.6;
+  color: var(--accent);
+  background: rgba(74,144,217,.10);
+  border: 1px solid rgba(74,144,217,.20);
+  border-radius: 4px;
+  transition: background .15s, border-color .15s;
+}
+.post-cat:hover{ background: rgba(74,144,217,.18); border-color: rgba(74,144,217,.34); }
+.post-meta-row{
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--ink-3);
+  letter-spacing: .01em;
+}
+.post-meta-row .pm-sep{ opacity: .42; }
+.post-meta-row .pm-home{ color: var(--ink-2); text-decoration: underline; text-decoration-color: rgba(0,0,0,.16); text-underline-offset: 3px; }
+.post-meta-row .pm-home:hover{ color: var(--accent); }
+.post-meta-row .fav-btn.post-fav{ margin-left: auto; margin-top: 0; height: 28px; padding: 0 12px; font-size: 12.5px; }
 .crumb{
   display: flex;
   flex-wrap: wrap;
@@ -533,22 +562,28 @@ mark{
 .crumb a:hover{ color: var(--accent); }
 
 .post-body{
-  margin-top: 20px;
-  font-size: 15.5px;
-  line-height: 1.95;
-  color: #363a41;
-  letter-spacing: .005em;
+  margin-top: 4px;
+  max-width: 42em;
+  font-size: 16px;
+  line-height: 1.92;
+  color: #33383f;
+  letter-spacing: .004em;
 }
 .post-body > :first-child{ margin-top: 0; }
+/* 首段稍大一档、颜色略深，起「导语」作用 */
+.post-body > p:first-of-type{
+  font-size: 16.5px;
+  color: #262b32;
+}
 .post-body h2{
   position: relative;
-  margin: 2.2em 0 .8em;
-  padding-left: 13px;
-  font-size: 19px;
+  margin: 2.5em 0 .9em;
+  padding-left: 14px;
+  font-size: 20.5px;
   font-weight: 700;
   line-height: 1.5;
   color: #1b1e23;
-  letter-spacing: .005em;
+  letter-spacing: .002em;
 }
 .post-body h2::before{
   content: "";
@@ -561,17 +596,18 @@ mark{
   background: linear-gradient(180deg, var(--accent), rgba(74,144,217,.35));
 }
 .post-body h3{
-  margin: 1.9em 0 .6em;
-  font-size: 16px;
+  margin: 2em 0 .65em;
+  font-size: 16.8px;
   font-weight: 600;
   line-height: 1.55;
   color: #23252a;
 }
-.post-body h4{ margin: 1.6em 0 .5em; font-size: 15px; font-weight: 600; color: #3b3f46; }
-.post-body p{ margin: 1.05em 0; }
-.post-body ul, .post-body ol{ margin: 1em 0; padding-left: 1.5em; }
-.post-body li{ margin: .45em 0; }
-.post-body li::marker{ color: rgba(74,144,217,.75); }
+.post-body h4{ margin: 1.7em 0 .5em; font-size: 15.2px; font-weight: 600; color: #3b3f46; }
+.post-body p{ margin: 1.12em 0; }
+.post-body ul, .post-body ol{ margin: 1.1em 0; padding-left: 1.6em; }
+.post-body li{ margin: .5em 0; }
+.post-body li::marker{ color: rgba(74,144,217,.7); }
+.post-body li > ul, .post-body li > ol{ margin: .4em 0; }
 .post-body a{
   color: var(--accent);
   text-decoration: underline;
@@ -582,11 +618,11 @@ mark{
 .post-body a:hover{ text-decoration-color: var(--accent); }
 .post-body img{ max-width: 100%; height: auto; border-radius: 10px; display: block; margin: 1.5em 0; box-shadow: 0 6px 20px rgba(20,35,50,.12); }
 .post-body blockquote{
-  margin: 1.5em 0;
-  padding: 12px 18px;
-  border-left: 3px solid rgba(74,144,217,.45);
+  margin: 1.7em 0;
+  padding: 14px 20px;
+  border-left: 3px solid rgba(74,144,217,.5);
   border-radius: 0 8px 8px 0;
-  background: rgba(74,144,217,.045);
+  background: rgba(74,144,217,.05);
   color: var(--ink-2);
 }
 .post-body blockquote > :first-child{ margin-top: 0; }
@@ -609,7 +645,7 @@ mark{
   box-shadow: 0 0 0 1px rgba(0,0,0,.07);
 }
 .post-body .tbl th, .post-body .tbl td{
-  padding: 9px 13px;
+  padding: 10px 14px;
   text-align: left;
   vertical-align: top;
   border-bottom: 1px solid rgba(0,0,0,.06);
@@ -642,18 +678,19 @@ mark{
 }
 .post-body pre code{ padding: 0; background: none; font-size: 13px; color: #3b4048; }
 
+/* 返回按钮改成克制的描边按钮，不跟正文抢注意力 */
 .btn-back{
   display: inline-block;
   margin-top: 26px;
   padding: 8px 20px;
   font-size: 13.5px;
-  color: #fff;
-  background: var(--accent);
+  color: var(--ink-2);
+  background: rgba(255,255,255,.6);
+  border: 1px solid var(--line);
   border-radius: 999px;
-  box-shadow: 0 4px 14px rgba(74,144,217,.28);
-  transition: background .15s, transform .15s, box-shadow .15s;
+  transition: color .15s, background .15s, border-color .15s, transform .15s;
 }
-.btn-back:hover{ background: #3d80c6; transform: translateY(-1px); box-shadow: 0 6px 18px rgba(74,144,217,.34); }
+.btn-back:hover{ color: var(--accent); background: rgba(255,255,255,.9); border-color: rgba(74,144,217,.4); transform: translateY(-1px); }
 
 /* ============ 文章目录（右侧悬浮，窄屏折叠到正文上方） ============ */
 .post-wrap{
@@ -832,8 +869,10 @@ mark{
   .fav-btn{ top: 7px; right: 6px; }
   .post-title{ font-size: 15.5px; }
   .post-sum{ -webkit-line-clamp: 2; }
-  #postView, .about-box{ padding: 20px 18px 24px; }
-  .post-head h1{ font-size: 18px; }
+  #postView, .about-box{ padding: 22px 20px 26px; }
+  .post-head h1{ font-size: 22px; line-height: 1.45; }
+  .post-body{ font-size: 15.5px; line-height: 1.9; }
+  .post-body > p:first-of-type{ font-size: 16px; }
   .post-cover{ aspect-ratio: 21 / 9; }
   .bg{ background-attachment: scroll; }
 }
@@ -891,12 +930,18 @@ mark{
   .pager .pg-info{ order: -1; flex: 0 0 100%; text-align: center; padding: 0; }
   .pager .pg{ flex: 1 1 0; min-width: 0; padding: 9px 4px; font-size: 12.5px; }
 
-  #postView, .about-box{ padding: 16px 14px 20px; border-radius: 10px; }
-  .post-head h1{ font-size: 17px; line-height: 1.5; }
+  #postView, .about-box{ padding: 18px 16px 22px; border-radius: 10px; }
+  .post-head{ padding-bottom: 14px; margin-bottom: 16px; }
+  .post-head h1{ font-size: 20px; line-height: 1.48; margin-bottom: 12px; }
+  .post-kicker{ margin-bottom: 9px; }
+  .post-cat{ font-size: 11.5px; padding: 2px 9px 1px; }
+  .post-meta-row{ gap: 6px; font-size: 12px; }
+  .post-meta-row .fav-btn.post-fav{ height: 26px; font-size: 12px; padding: 0 10px; }
   .crumb{ font-size: 11.5px; gap: 6px; }
-  .post-body{ font-size: 15px; line-height: 1.9; margin-top: 14px; padding-top: 0; }
-  .post-body h2{ font-size: 16.5px; }
-  .post-body h3{ font-size: 15px; }
+  .post-body{ font-size: 15.5px; line-height: 1.9; margin-top: 0; padding-top: 0; }
+  .post-body > p:first-of-type{ font-size: 16px; }
+  .post-body h2{ font-size: 17.5px; }
+  .post-body h3{ font-size: 15.5px; }
   /* 手机上目录太长会挤占正文，收成一个可滚动的小块 */
   .post-aside{
     margin: 0 0 12px;
@@ -1061,6 +1106,16 @@ html[data-theme="dark"] #postView, html[data-theme="dark"] .about-box{
 html[data-theme="dark"] .post-cover{ background: linear-gradient(135deg, #26303b, #1d242c 55%, #232b34); box-shadow: 0 10px 28px rgba(0,0,0,.45); }
 html[data-theme="dark"] .post-head{ border-bottom-color: var(--line); }
 html[data-theme="dark"] .post-head h1{ color: #f1f4f8; }
+html[data-theme="dark"] .post-cat{
+  color: #8ec0f0;
+  background: rgba(106,169,230,.16);
+  border-color: rgba(106,169,230,.30);
+}
+html[data-theme="dark"] .post-cat:hover{ background: rgba(106,169,230,.26); }
+html[data-theme="dark"] .post-meta-row .pm-home{ text-decoration-color: rgba(255,255,255,.22); }
+html[data-theme="dark"] .post-body > p:first-child{ color: #d8dde5; }
+html[data-theme="dark"] .btn-back{ background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.12); color: var(--ink-2); }
+html[data-theme="dark"] .btn-back:hover{ background: rgba(255,255,255,.13); color: var(--accent); border-color: rgba(106,169,230,.5); }
 html[data-theme="dark"] .post-body{ color: #c7cdd6; }
 html[data-theme="dark"] .post-body h2{ color: #f0f3f7; }
 html[data-theme="dark"] .post-body h3{ color: #e4e8ee; }
@@ -1095,5 +1150,4 @@ html[data-theme="dark"] .to-top{
   box-shadow: 0 4px 16px rgba(0,0,0,.45);
 }
 html[data-theme="dark"] .to-top:hover{ color: var(--accent); }
-html[data-theme="dark"] .btn-back:hover{ background: #3d80c6; }
 html[data-theme="dark"] .tagline{ text-shadow: 0 2px 14px rgba(0,0,0,.65); }
