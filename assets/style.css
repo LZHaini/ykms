@@ -223,7 +223,7 @@ a{ color: inherit; text-decoration: none; }
   position: relative;
   flex: 0 0 auto;
   width: 118px;
-  height: 84px;
+  height: 72px;
   border-radius: 8px;
   overflow: hidden;
   /* 图没来之前就是一块好看的渐变占位，不再是灰白空白 */
@@ -423,7 +423,8 @@ mark{
   overflow: hidden;
   background: linear-gradient(135deg, #e6eef7, #d9e5f0 55%, #e9f0f8);
   box-shadow: 0 8px 24px rgba(20,35,50,.16);
-  aspect-ratio: 16 / 9;
+  aspect-ratio: 21 / 9;
+  max-height: 340px;
 }
 .post-cover img{
   display: block;
@@ -797,7 +798,7 @@ mark{
     display: block;
     width: 100%;
     height: auto;
-    aspect-ratio: 16 / 9;
+    aspect-ratio: 21 / 9;
     margin-bottom: 10px;
     border-radius: 8px;
   }
@@ -833,7 +834,7 @@ mark{
   .post-sum{ -webkit-line-clamp: 2; }
   #postView, .about-box{ padding: 20px 18px 24px; }
   .post-head h1{ font-size: 18px; }
-  .post-cover{ aspect-ratio: 3 / 2; }
+  .post-cover{ aspect-ratio: 21 / 9; }
   .bg{ background-attachment: scroll; }
 }
 
@@ -873,7 +874,7 @@ mark{
     display: block;
     width: 100%;
     height: auto;
-    aspect-ratio: 21 / 9;
+    aspect-ratio: 5 / 2;
     margin-bottom: 9px;
   }
   .post-card.has-thumb .card-thumb.fail::after{ font-size: 28px; }
