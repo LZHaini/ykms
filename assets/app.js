@@ -231,6 +231,20 @@
       });
   }
 
+  // 单篇失败重试两次；再退到 raw.githubusercontent（跨域 CDN 偶尔更稳）
+  function fetchBody(file) {
+    var url = rawUrl(file);
+    return fetchText(url).catch(function () {
+      return new Promise(function (res) { setTimeout(res, 300); })
+        .then(function () { return fetchText(url); });
+    }).catch(function () {
+      var info = repoInfo();
+      if (!info) throw new Error('body failed');
+      return fetchText('https://raw.githubusercontent.com/' + info.owner + '/' + info.repo +
+        '/' + CFG.branch + '/' + CFG.dir + '/' + encodeURIComponent(file));
+    });
+  }
+
   // 1) 清单：posts/index.json（纯静态，走 Pages CDN，不耗 API 配额）
   function fetchManifestFiles() {
     return fetchText(bust(CFG.dir + '/index.json')).then(function (txt) {
@@ -275,20 +289,19 @@
   }
 
   function fetchAll(files) {
-    var out = [], idx = 0, conc = 6;
+    var out = [], idx = 0, conc = 3;
     return new Promise(function (resolve) {
       if (!files.length) return resolve([]);
-      var active = 0, done = 0;
+      var done = 0;
 
       function next() {
         if (idx >= files.length) return;
         var file = files[idx++];
-        active++;
-        fetchText(rawUrl(file))
+        fetchBody(file)
           .then(function (txt) { out.push(parsePost(file, txt)); })
           .catch(function () { /* 单篇失败不影响整体 */ })
           .then(function () {
-            active--; done++;
+            done++;
             if (done === files.length) return finish();
             next();
           });
@@ -301,7 +314,6 @@
         resolve(out);
       }
       for (var k = 0; k < Math.min(conc, files.length); k++) next();
-      if (!files.length) resolve([]);
     });
   }
 
