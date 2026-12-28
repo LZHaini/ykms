@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skill 与 MCP：一个管能力接入，一个管流程沉淀 - Yk'm</title>
+<meta name="description" content="MCP 解决「能不能连上」，Skill 解决「连上之后按什么顺序、什么口径干」。这篇把两者的协议细节、上下文成本、选型边界与排错清单讲清楚。">
+<link rel="canonical" href="https://lzhaini.github.io/ykms/p/20261228-Skill%E4%B8%8EMCP/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Yk'm">
+<meta property="og:title" content="Skill 与 MCP：一个管能力接入，一个管流程沉淀">
+<meta property="og:description" content="MCP 解决「能不能连上」，Skill 解决「连上之后按什么顺序、什么口径干」。这篇把两者的协议细节、上下文成本、选型边界与排错清单讲清楚。">
+<meta name="twitter:card" content="summary">
+<meta property="article:section" content="学习资料">
+<meta property="article:published_time" content="2026-12-28T15:30:00+08:00">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "BlogPosting", "headline": "Skill 与 MCP：一个管能力接入，一个管流程沉淀", "description": "MCP 解决「能不能连上」，Skill 解决「连上之后按什么顺序、什么口径干」。这篇把两者的协议细节、上下文成本、选型边界与排错清单讲清楚。", "inLanguage": "zh-CN", "articleSection": "学习资料", "url": "https://lzhaini.github.io/ykms/p/20261228-Skill%E4%B8%8EMCP/", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://lzhaini.github.io/ykms/p/20261228-Skill%E4%B8%8EMCP/"}, "datePublished": "2026-12-28T15:30:00+08:00", "dateModified": "2026-12-28T15:30:00+08:00", "author": {"@type": "Person", "name": "Yk'm"}, "publisher": {"@type": "Organization", "name": "Yk'm"}}</script>
+<link rel="stylesheet" href="../../assets/style.css?v=20261228z6">
+<script>(function(){try{if(localStorage.getItem('ykms.theme')==='dark'){document.documentElement.setAttribute('data-theme','dark');}}catch(e){}})();</script>
+</head>
+<body>
+<div class="bg" aria-hidden="true"></div>
+<div class="progress" id="progress"></div>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" id="brand" href="../../">Yk'm</a>
+    <div class="search">
+      <input id="q" type="search" placeholder="搜索文章..." autocomplete="off" spellcheck="false" aria-label="搜索文章">
+      <button class="theme-btn" id="themeBtn" type="button" aria-label="切换深色/浅色" title="切换深色/浅色">☾</button>
+      <span class="dot" id="sync" title="同步状态"></span>
+    </div>
+  </div>
+</header>
+
+<section class="hero">
+  <p class="tagline" id="tagline"></p>
+</section>
+
+<main class="wrap">
+  <nav class="tabs" id="tabs"></nav>
+
+  <section id="listView" hidden>
+    <p class="list-meta" id="listMeta"></p>
+    <ul class="posts" id="posts"></ul>
+    <nav class="pager" id="pager" hidden></nav>
+    <p class="empty" id="empty" hidden>这里还没有文章</p>
+    <p class="empty" id="loadErr" hidden></p>
+  </section>
+
+  <article id="postView">
+    <div class="post-wrap">
+      <div class="post-main">
+        <figure class="post-cover"><img class="cover" data-file="20261228-Skill与MCP" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></figure>
+        <div class="post-head">
+          <p class="post-kicker"><a class="post-cat" href="../../#/c/%E5%AD%A6%E4%B9%A0%E8%B5%84%E6%96%99">学习资料</a></p>
+          <h1>Skill 与 MCP：一个管能力接入，一个管流程沉淀</h1>
+          <div class="post-meta-row">
+            <span class="pm-date">2026/12/28 15:30</span>
+            <span class="pm-sep">·</span>
+            <span class="pm-time">阅读 8 分钟</span>
+            <span class="pm-sep">·</span>
+            <a class="pm-home" href="../../">返回列表</a>
+          </div>
+        </div>
+        <div class="post-body">
+<p>很多人第一次听到 MCP 和 Skill，会把它们当成同一类东西：都是给 AI 加能力。实际正相反——<strong>MCP 是插座，Skill 是作业指导书</strong>。一个管「能力怎么接进来」，一个管「活该怎么干、交付成什么样」。</p>
+<p>这篇按工程视角讲清三件事：边界在哪、协议怎么跑、落地怎么选。</p>
+<h2>一、先划清边界</h2>
+<div class="tbl"><table><thead><tr><th>维度</th><th>MCP（Model Context Protocol）</th><th>Skill</th></tr></thead><tbody><tr><td>本质</td><td>连接协议（JSON-RPC 2.0）</td><td>流程知识包（目录 + <code>SKILL.md</code> + 脚本/素材）</td></tr><tr><td>回答的问题</td><td>能调到吗、调什么、参数是什么</td><td>调得对吗、顺序对吗、交付什么</td></tr><tr><td>载体</td><td>一个进程或远程服务（Server）</td><td>一堆文件（可版本管理、可 review）</td></tr><tr><td>谁写</td><td>能力提供方（工具/数据的所有者）</td><td>使用方（把团队的干法沉淀下来）</td></tr><tr><td>生效方式</td><td>运行时握手、运行时枚举工具</td><td>命中任务时才加载正文，用到才读附件</td></tr><tr><td>失效表现</td><td>调用报错、握手失败、工具不存在</td><td>顺序错、口径错、交付物缺字段</td></tr></tbody></table></div>
+<p>一句话记：<strong>MCP 给手，Skill 给脑。</strong> 两者不是替代关系，Skill 正文里完全可以写「先用 A 工具拿数据，再用 B 工具写入，最后按这个格式交付」，而 A、B 就是 MCP 提供的工具。</p>
+<h2>二、MCP：插座是怎么通电的</h2>
+<h3>2.1 三个角色</h3>
+<ul>
+<li><strong>Host（宿主）</strong>：你用的 AI 应用、IDE、桌面助手。持有模型，决定调什么，负责向用户展示与确认。</li>
+<li><strong>Client（客户端）</strong>：Host 内部的连接器，与一个 Server 保持 1:1 会话，负责转发消息。</li>
+<li><strong>Server（服务端）</strong>：能力提供方，暴露工具、资源、提示模板。</li>
+</ul>
+<h3>2.2 Server 暴露的三类东西</h3>
+<div class="tbl"><table><thead><tr><th>类型</th><th>含义</th><th>有副作用</th><th>例子</th></tr></thead><tbody><tr><td>Tools</td><td>可执行动作</td><td>有</td><td>建文档、发消息、跑 SQL、调接口</td></tr><tr><td>Resources</td><td>可读取的数据</td><td>无</td><td>表结构、日志片段、一份配置</td></tr><tr><td>Prompts</td><td>预置提示模板</td><td>无</td><td>「周报生成」模板，带参数</td></tr></tbody></table></div>
+<p>Tools 是重点，也是风险点：模型只是<strong>输出一段结构化 JSON 说「我要调 X，参数是 Y」</strong>，真正执行的是客户端。所以权限、沙箱、鉴权、幂等全在客户端这一侧，模型本身没有执行权。</p>
+<h3>2.3 握手要协商能力</h3>
+<p><code>initialize</code> 阶段双方互相声明支持什么（tools / resources / prompts / 采样 / 通知），版本不匹配会降级或直接报错。<strong>排查「MCP 连不上」，第一步永远是看握手日志</strong>，而不是先怀疑工具写错。</p>
+<h3>2.4 传输方式</h3>
+<ul>
+<li><strong>stdio</strong>：本地进程，Host 拉起子进程走标准输入输出。最简单，本地工具首选。</li>
+<li><strong>HTTP/SSE</strong>：早期远程方案，单向推流。</li>
+<li><strong>Streamable HTTP</strong>：2025 年规范里的主流远程方案，取代纯 SSE，支持断线续传与会话 ID。</li>
+</ul>
+<h3>2.5 上下文成本：工具描述是要花钱的</h3>
+<p>每个工具的 name、description、参数 schema 都要进上下文。装 30 个工具，几千 token 起步，而且是<strong>每一轮都重发</strong>。</p>
+<pre data-lang="text"><code>单轮成本 ≈ 系统提示 + 工具定义 + 历史消息 + 工具返回
+工具定义通常一次性占 10%~30%，工具越多、越啰嗦，占比越高</code></pre>
+<p>工程上的做法：</p>
+<ul>
+<li>工具描述写「什么时候用」，不写「实现原理」；</li>
+<li>按任务分组，用到哪组装哪组，而不是全量注入；</li>
+<li>工具返回落盘，只回传摘要 + 路径，别把整页 HTML 塞回上下文。</li>
+</ul>
+<h2>三、Skill：把干法写成包</h2>
+<h3>3.1 最小形态</h3>
+<pre data-lang="text"><code>my-skill/
+├── SKILL.md        # 必需：什么时候用、怎么做、判据、坑
+├── scripts/        # 可选：可直接执行的脚本
+├── references/     # 可选：规范、长文档
+└── assets/         # 可选：模板、样例文件</code></pre>
+<p><code>SKILL.md</code> 头部是元数据（<code>name</code> + <code>description</code>），正文是流程。这里的 <code>description</code> 极其关键——<strong>它就是「什么时候该用我」的触发条件</strong>，写含糊了技能就不会被命中。</p>
+<h3>3.2 渐进式披露：省上下文的核心机制</h3>
+<div class="tbl"><table><thead><tr><th>层级</th><th>加载时机</th><th>占用</th></tr></thead><tbody><tr><td>① 元数据（name + description）</td><td>启动时全量知道「有哪些技能」</td><td>每个几十 token</td></tr><tr><td>② SKILL.md 正文</td><td>命中该任务时才读</td><td>几百到几千 token</td></tr><tr><td>③ 脚本、长文档</td><td>需要时再打开或直接执行</td><td>不计入上下文（脚本是「跑」不是「读」）</td></tr></tbody></table></div>
+<p>结果就是：装 50 个技能，日常只花 50 条描述的钱，真用到才展开。<strong>脚本比读脚本便宜</strong>——让 Agent 执行一个脚本，远比把 5000 行代码读进上下文划算。</p>
+<h3>3.3 一个能用的 SKILL.md 该有什么</h3>
+<ol>
+<li><strong>触发条件</strong>：什么话、什么场景该用我（写进 description）。</li>
+<li><strong>前置检查</strong>：动手前必须确认的事实（登录态、目标环境、输入格式）。</li>
+<li><strong>步骤</strong>：可执行的动作序列，每步有明确的成功判据。</li>
+<li><strong>交付规范</strong>：文件放哪、叫什么名字、必须包含哪些字段。</li>
+<li><strong>坑</strong>：已知失败模式与绕过办法（这一节最有价值，通常是踩过才知道）。</li>
+<li><strong>禁止项</strong>：不能做什么（比如「不要自动发布」「不要改别人的文件」）。</li>
+</ol>
+<h2>四、怎么选：一张决策表</h2>
+<div class="tbl"><table><thead><tr><th>你要解决的问题</th><th>该用什么</th><th>为什么</th></tr></thead><tbody><tr><td>让模型能真的操作某个系统</td><td>工具调用 → 优先现成 MCP Server</td><td>接口标准化，跨客户端复用</td></tr><tr><td>每次都要按同一套流程交付</td><td>写成 Skill</td><td>流程知识该被版本管理，不该靠提示词口口相传</td></tr><tr><td>团队有私有口径、模板、审校规则</td><td>Skill（正文 + 模板文件）</td><td>可 review、可 diff、可回滚</td></tr><tr><td>要接一个新系统，希望所有 AI 工具都能用</td><td>做成 MCP Server</td><td>一次接入，到处可用</td></tr><tr><td>只是想让模型知道某份文档的内容</td><td>RAG / 检索，而不是塞提示</td><td>塞进去既贵又不准</td></tr></tbody></table></div>
+<h2>五、常见坑（都是真实踩过的）</h2>
+<ul>
+<li><strong>工具越多越笨</strong>：30 个工具不如 5 个精准工具。选错工具是高频故障，不是幻觉那么玄。</li>
+<li><strong>权限开太大</strong>：给了整盘读写权限，一次幻觉执行就可能删掉不该删的东西。最小权限 + 写操作确认。</li>
+<li><strong>写操作没有幂等键</strong>：网络抖动重试一次，就重复下单、重复发消息。</li>
+<li><strong>工具返回撑爆上下文</strong>：一次把 2MB 日志回灌进上下文，后面全部失忆。</li>
+<li><strong>Skill 写了但没触发</strong>：description 写成「一个处理文档的技能」这种废话，永远命不中。</li>
+<li><strong>把 Skill 当提示词</strong>：只写了「要专业、要严谨」，没有步骤、判据、模板，等于没写。</li>
+<li><strong>忽略握手日志</strong>：MCP 报错九成在 initialize 阶段，先看协商结果再改代码。</li>
+</ul>
+<h2>六、排错清单</h2>
+<p>MCP 侧：</p>
+<ol>
+<li><code>initialize</code> 有没有成功？版本、能力声明是否对得上？</li>
+<li>工具列表枚举出来了吗？名字、schema 是否符合预期？</li>
+<li>单次调用返回的是业务错误还是协议错误？</li>
+<li>stdio 场景：子进程起来了吗？stderr 里有没有异常？</li>
+</ol>
+<p>Skill 侧：</p>
+<ol>
+<li>这次任务命中的是不是我以为的那个技能？</li>
+<li>步骤有没有被跳？跳过的那步是不是前置检查？</li>
+<li>交付物字段齐不齐？命名符不符合规范？</li>
+<li>上次踩的坑，有没有写回 SKILL.md？</li>
+</ol>
+<h2>七、一页速记</h2>
+<ul>
+<li><strong>MCP = 插座</strong>：协议、进程、运行时枚举，解决「能不能连上」。</li>
+<li><strong>Skill = 作业指导书</strong>：文件、版本、渐进披露，解决「连上之后怎么干」。</li>
+<li><strong>上下文是预算</strong>：工具定义、技能正文、工具返回，三者都在花钱，都要省。</li>
+<li><strong>接口标准化了，方法还得沉淀</strong>：能买到的手很多，能干对的活很少。</li>
+</ul>
+<blockquote>判断一个 Agent 好不好用，别只看它接了多少工具，先看它的 Skill 里有没有把「坑」写下来。</blockquote>
+        </div>
+        <nav class="postnav"><span class="pn prev pn-empty"></span><a class="pn next" href="../20261228-AI基础篇/"><span class="pn-dir">下一篇 →</span><span class="pn-t">AI基础篇</span></a></nav>
+        <a class="btn-back" href="../../">返回文章列表</a>
+      </div>
+      <aside class="post-aside" id="postAside"><nav class="toc" id="toc"></nav></aside>
+    </div>
+  </article>
+</main>
+
+<footer class="foot">
+  <p class="foot-links" id="footLinks"></p>
+  <p id="copyright"></p>
+  <p id="icp"></p>
+</footer>
+
+<script>window.__POST__ = {"file": "posts/20261228-Skill与MCP.md", "slug": "20261228-Skill与MCP"};</script>
+<script src="../../assets/app.js?v=20261228z6"></script>
+</body>
+</html>
