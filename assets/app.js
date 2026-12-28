@@ -1196,11 +1196,39 @@
       .then(function () { clearTimeout(timer); });
   }
 
+  // ——— 主题：浅色 / 深色（记在 localStorage，下次打开还是上次那个） ———
+  var THEME_KEY = 'ykms.theme';
+
+  function isDark() { return document.documentElement.getAttribute('data-theme') === 'dark'; }
+
+  function paintThemeBtn() {
+    var b = $('#themeBtn');
+    if (!b) return;
+    var d = isDark();
+    b.textContent = d ? '☀' : '☾';
+    b.title = d ? '切换到浅色' : '切换到深色';
+    b.setAttribute('aria-label', b.title);
+    b.setAttribute('aria-pressed', d ? 'true' : 'false');
+  }
+
+  function setTheme(t) {
+    if (t === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+    else document.documentElement.removeAttribute('data-theme');
+    try { localStorage.setItem(THEME_KEY, t); } catch (e) {}
+    paintThemeBtn();
+  }
+
   function bind() {
     $('#brand').textContent = CFG.siteTitle;
     // 静态文章页的 <title> 已经由生成器写好（带文章标题），别被覆盖成站名
     if (!window.__POST__) document.title = CFG.siteTitle;
     armCovers(document);          // 静态页的封面也走同一套超时/重试兜底
+    paintThemeBtn();
+    var tBtn = $('#themeBtn');
+    if (tBtn && !tBtn.__bound) {
+      tBtn.__bound = 1;
+      tBtn.addEventListener('click', function () { setTheme(isDark() ? 'light' : 'dark'); });
+    }
     $('#tagline').textContent = '';
     renderQuote();
     $('#copyright').textContent = CFG.copyright;

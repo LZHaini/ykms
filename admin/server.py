@@ -161,7 +161,7 @@ def slugify(title):
 
 
 # ---------------- SEO 附属文件：sitemap.xml / robots.txt / p/<文章>/index.html ----------------
-ASSET_VER = "20261228z1"
+ASSET_VER = "20261228z2"
 PAGES_DIR = "p"
 COVER_API = "https://api.elaina.cat/random/"   # 文章页封面随机图（与 assets/app.js 的 CFG.coverApi 保持一致）
 
@@ -394,6 +394,7 @@ PAGE_TPL = """<!doctype html>
 <meta property="og:description" content="{desc}">
 <meta name="twitter:card" content="summary">
 <link rel="stylesheet" href="../../assets/style.css?v={ver}">
+<script>(function(){{try{{if(localStorage.getItem('ykms.theme')==='dark'){{document.documentElement.setAttribute('data-theme','dark');}}}}catch(e){{}}}})();</script>
 </head>
 <body>
 <div class="bg" aria-hidden="true"></div>
@@ -404,6 +405,7 @@ PAGE_TPL = """<!doctype html>
     <a class="brand" id="brand" href="../../">Yk'm</a>
     <div class="search">
       <input id="q" type="search" placeholder="搜索文章..." autocomplete="off" spellcheck="false" aria-label="搜索文章">
+      <button class="theme-btn" id="themeBtn" type="button" aria-label="切换深色/浅色" title="切换深色/浅色">☾</button>
       <span class="dot" id="sync" title="同步状态"></span>
     </div>
   </div>
