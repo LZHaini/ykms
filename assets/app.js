@@ -112,6 +112,7 @@
     pollMs: 45000,        // 清单轮询间隔（走 CDN，不消耗 API 配额）
     apiPollMs: 300000,    // 退化为 GitHub API 时的轮询间隔
     listPageSize: 10,     // 列表每页文章数（分页：首页/上一页/下一页/尾页）
+    coverApi: 'https://api.elaina.cat/random/',   // 文章页封面随机图接口（改成 '' 就关掉封面）
     summaryLen: 120,
     tabs: [
       { key: '', label: '首页' },
@@ -663,6 +664,7 @@
     $('#postView').innerHTML =
       '<div class="post-wrap">' +
       '<div class="post-main">' +
+      '<figure class="post-cover"><img src="' + CFG.coverApi + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.style.display=\'none\'"></figure>' +
       '<div class="post-head">' +
       '<h1>' + esc(p.title) + '</h1>' +
       '<div class="crumb">' + crumb + '</div>' +

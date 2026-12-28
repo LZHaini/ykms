@@ -161,8 +161,9 @@ def slugify(title):
 
 
 # ---------------- SEO 附属文件：sitemap.xml / robots.txt / p/<文章>/index.html ----------------
-ASSET_VER = "20261228m"
+ASSET_VER = "20261228n"
 PAGES_DIR = "p"
+COVER_API = "https://api.elaina.cat/random/"   # 文章页封面随机图（与 assets/app.js 的 CFG.coverApi 保持一致）
 
 
 def site_base():
@@ -370,6 +371,7 @@ PAGE_TPL = """<!doctype html>
   <article id="postView">
     <div class="post-wrap">
       <div class="post-main">
+        <figure class="post-cover"><img src="{cover}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.style.display='none'"></figure>
         <div class="post-head">
           <h1>{title}</h1>
           <div class="crumb"><a href="../../">首页</a><span class="bar">|</span><span>{when}</span><span class="bar">|</span><span>阅读 {minutes} 分钟</span></div>
@@ -422,7 +424,7 @@ def write_pages():
         text = PAGE_TPL.format(
             title=html_esc(title), desc=html_esc(desc), url=page_url(p),
             when=html_esc(when or "未标注时间"), minutes=minutes,
-            body=md_to_html(body), ver=ASSET_VER,
+            body=md_to_html(body), ver=ASSET_VER, cover=COVER_API,
             meta=json.dumps({"file": p["file"], "slug": slug}, ensure_ascii=False),
         )
         full = os.path.join(root_pages, slug, "index.html")
