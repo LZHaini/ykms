@@ -685,6 +685,19 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/pages":
             owner, repo = repo_info()
             return self.send_json({"ok": True, "pages": pages_status(owner, repo)})
+        if path == "/api/netcheck":
+            # 同步报错时用来判断到底是网络不通还是认证问题
+            import socket
+            res = {"ok": True}
+            for host in ("github.com", "api.github.com"):
+                t0 = time.time()
+                try:
+                    sock = socket.create_connection((host, 443), timeout=5)
+                    sock.close()
+                    res[host] = {"ok": True, "ms": int((time.time() - t0) * 1000)}
+                except Exception as e:
+                    res[host] = {"ok": False, "error": str(e)[:140]}
+            return self.send_json(res)
         return self.send_json({"ok": False, "error": "未知接口"}, 404)
 
     # ---- API: POST ----
@@ -834,18 +847,39 @@ class Handler(SimpleHTTPRequestHandler):
                 steps.append(("git push (补推本地领先的提交)", 0, "ahead=" + ahead.strip()))
             code, out, err = git("push", timeout=300)
             steps.append(("git push", code, out or err))
+            tries = 0
+            while code != 0 and tries < 4:
+                # github.com:443 经常被重置：退避重试，间隔逐步拉长
+                tries += 1
+                wait = 5 if tries == 1 else (10 if tries == 2 else 15)
+                steps.append(("wait", 0, "第 %d 次重试前等 %d 秒" % (tries, wait)))
+                time.sleep(wait)
+                code, out, err = git("push", timeout=300)
+                steps.append(("git push (retry %d)" % tries, code, out or err))
+                if code == 0:
+                    break
+
+            hint = ""
             if code != 0:
-                # 常见的传输重置，退避后重试两次
-                for _i in range(2):
-                    time.sleep(3)
-                    code, out, err = git("push", timeout=300)
-                    steps.append(("git push (retry)", code, out or err))
-                    if code == 0:
-                        break
+                text = (out + err).lower()
+                if ("could not resolve host" in text or "connection was reset" in text
+                        or "failed to connect" in text or "timed out" in text
+                        or "recv failure" in text or "connection timed out" in text):
+                    hint = ("连不上 github.com（DNS 污染或连接被重置）。"
+                            "先在浏览器打开 https://github.com/ 确认能访问，再点一次「同步」——"
+                            "内容已经提交到本地仓库，下一次同步会自动补推，不会丢。")
+                elif "authentication failed" in text or "permission denied" in text or "403" in text:
+                    hint = "认证失败：在终端运行 gh auth login 重新登录，或检查 git 凭据里的 GitHub 令牌是否过期。"
+                elif "non-fast-forward" in text or "rejected" in text or "fetch first" in text:
+                    hint = "远端有你本地没有的提交：先执行 git pull --rebase，再点同步。"
+                else:
+                    hint = "推送失败，本地提交已保留，稍后再点一次「同步」即可补推。"
+
             owner, repo = repo_info()
             result = {
                 "ok": code == 0,
                 "error": "" if code == 0 else (out + err),
+                "hint": hint,
                 "steps": steps,
                 "git": git_state(),
                 "pages": pages_status(owner, repo) if code == 0 else {},

@@ -6,7 +6,7 @@ const els = {
   md: $('md'), preview: $('preview'), dirty: $('dirty'),
   btnNew: $('btnNew'), btnSave: $('btnSave'), btnDelete: $('btnDelete'),
   btnPreview: $('btnPreview'), btnSync: $('btnSync'),
-  changes: $('changes'), msg: $('msg'), log: $('log'),
+  changes: $('changes'), msg: $('msg'), log: $('log'), errHint: $('errHint'),
   mask: $('mask'), nTitle: $('nTitle'), nCat: $('nCat'), nDate: $('nDate'),
   nOk: $('nOk'), nCancel: $('nCancel'), toast: $('toast'),
   catChips: $('catChips'), catNum: $('catNum'), btnCatAdd: $('btnCatAdd'),
@@ -420,6 +420,30 @@ function togglePreview() {
 }
 
 /* ---------- 同步 ---------- */
+function hideSyncError() {
+  if (!els.errHint) return;
+  els.errHint.hidden = true;
+  els.errHint.textContent = '';
+}
+
+async function showSyncError(raw, hint) {
+  if (!els.errHint) return;
+  const parts = ['同步失败：' + String(raw || '').slice(0, 400)];
+  if (hint) parts.push('', hint);
+  els.errHint.hidden = false;
+  els.errHint.textContent = parts.join('\n');
+  const net = await api('/api/netcheck').catch(() => ({}));
+  const bad = ['github.com', 'api.github.com'].filter((h) => net[h] && net[h].ok === false);
+  if (bad.length) {
+    parts.push('', '网络自检（刚测的）：');
+    bad.forEach((h) => parts.push('· ' + h + ':443 不通 — ' + (net[h].error || '连接失败')));
+    parts.push('先确认浏览器能打开 https://github.com/ ，网络恢复后再点一次「同步」，本地提交会自动补推，内容不会丢。');
+  } else if (net['github.com'] && net['github.com'].ok) {
+    parts.push('', '网络自检：github.com:443 现在能连通（' + net['github.com'].ms + 'ms），属偶发连接重置，直接再点一次「同步」即可。');
+  }
+  els.errHint.textContent = parts.join('\n');
+}
+
 async function syncToGithub() {
   if (ST.syncing) return;
   if (ST.cur && ST.cur.dirty) {
@@ -427,6 +451,7 @@ async function syncToGithub() {
     await saveCurrent();
   }
   ST.syncing = true;
+  hideSyncError();
   els.btnSync.disabled = true;
   els.btnSync.textContent = '同步中…';
   els.log.textContent = 'git add / commit / push…';
@@ -434,6 +459,7 @@ async function syncToGithub() {
   if (r.noop) {
     toast('没有需要提交的改动');
     els.log.textContent = '无改动';
+    hideSyncError();
     ST.syncing = false;
     els.btnSync.disabled = false;
     els.btnSync.textContent = '同步到 GitHub';
@@ -442,13 +468,15 @@ async function syncToGithub() {
   }
   if (!r.ok) {
     const step = (r.steps || []).slice(-1)[0] || [];
-    els.log.textContent = '失败：' + String(step[2] || r.error || '').slice(0, 160);
-    toast('同步失败，见底部日志', true);
-    ST.syncing = false;
-    els.btnSync.disabled = false;
-    els.btnSync.textContent = '同步到 GitHub';
+    const raw = String(step[2] || r.error || '').replace(/\s+/g, ' ').trim();
+    els.log.textContent = '失败：' + raw.slice(0, 140);
+    finishSync();
+    showSyncError(raw, r.hint || '');
+    toast('同步失败，原因见底部', true);
+    await loadState(true);
     return;
   }
+  hideSyncError();
   els.msg.value = '';
   els.log.textContent = '已推送，等待 Pages 构建…';
   toast('已推送到 GitHub');
