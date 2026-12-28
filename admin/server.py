@@ -161,7 +161,7 @@ def slugify(title):
 
 
 # ---------------- SEO 附属文件：sitemap.xml / robots.txt / p/<文章>/index.html ----------------
-ASSET_VER = "20261228n"
+ASSET_VER = "20261228o"
 PAGES_DIR = "p"
 COVER_API = "https://api.elaina.cat/random/"   # 文章页封面随机图（与 assets/app.js 的 CFG.coverApi 保持一致）
 
@@ -342,6 +342,7 @@ PAGE_TPL = """<!doctype html>
 </head>
 <body>
 <div class="bg" aria-hidden="true"></div>
+<div class="progress" id="progress"></div>
 
 <header class="topbar">
   <div class="topbar-in">
@@ -379,6 +380,7 @@ PAGE_TPL = """<!doctype html>
         <div class="post-body">
 {body}
         </div>
+        {postnav}
         <a class="btn-back" href="../../">返回文章列表</a>
       </div>
       <aside class="post-aside" id="postAside"><nav class="toc" id="toc"></nav></aside>
@@ -399,6 +401,23 @@ PAGE_TPL = """<!doctype html>
 """
 
 
+def post_nav_html(posts, idx):
+    """静态页底部的「上一篇 / 下一篇」；没有相邻文章时留空位保持两栏对齐。"""
+    def cell(p, cls, label):
+        if not p:
+            return '<span class="pn ' + cls + ' pn-empty"></span>'
+        return ('<a class="pn ' + cls + '" href="../' + post_slug(p) + '/">'
+                '<span class="pn-dir">' + label + '</span>'
+                '<span class="pn-t">' + html_esc(p.get("title") or post_slug(p)) + '</span></a>')
+
+    prev = posts[idx - 1] if idx > 0 else None
+    nxt = posts[idx + 1] if idx + 1 < len(posts) else None
+    if not prev and not nxt:
+        return ""
+    return ('<nav class="postnav">' + cell(prev, "prev", "← 上一篇")
+            + cell(nxt, "next", "下一篇 →") + '</nav>')
+
+
 def write_pages():
     """每篇文章生成 p/<名字>/index.html：真路径、200、自带 title/description/canonical。
 
@@ -407,7 +426,7 @@ def write_pages():
     """
     posts = list_posts()
     root_pages = os.path.join(ROOT, PAGES_DIR)
-    for p in posts:
+    for idx, p in enumerate(posts):
         try:
             meta, body = parse_post(read_text(safe_path(p["file"])))
         except Exception:
@@ -425,6 +444,7 @@ def write_pages():
             title=html_esc(title), desc=html_esc(desc), url=page_url(p),
             when=html_esc(when or "未标注时间"), minutes=minutes,
             body=md_to_html(body), ver=ASSET_VER, cover=COVER_API,
+            postnav=post_nav_html(posts, idx),
             meta=json.dumps({"file": p["file"], "slug": slug}, ensure_ascii=False),
         )
         full = os.path.join(root_pages, slug, "index.html")

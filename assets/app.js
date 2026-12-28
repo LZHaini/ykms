@@ -648,6 +648,19 @@
     paint();
   }
 
+  var listMem = null;   // 离开列表时记住 { cat, page, y }，返回列表时还原
+
+  function paintProgress() {
+    var box = $('#progress');
+    if (!box) return;
+    if (state.view !== 'post') { box.hidden = true; box.style.width = '0'; return; }
+    box.hidden = false;
+    var h = document.documentElement.scrollHeight - window.innerHeight;
+    var r = h > 0 ? window.pageYOffset / h : 0;
+    r = Math.min(1, Math.max(0, r));
+    box.style.width = (r * 100).toFixed(2) + '%';
+  }
+
   function openPost(file) {
     var p = state.byFile[file];
     if (!p) { showNotFound(file); return; }
@@ -661,6 +674,27 @@
       '<span>阅读 ' + p.minutes + ' 分钟</span>'
     ].join('');
 
+    // 记住列表的位置，返回列表时回到原来那一页、原来那个滚动高度
+    if ($('#listView') && !$('#listView').hidden) {
+      listMem = { cat: state.cat, page: state.page, y: window.pageYOffset || 0, q: state.q.trim() };
+    }
+
+    var idx = -1, i;
+    for (i = 0; i < state.posts.length; i++) {
+      if (state.posts[i].file === p.file) { idx = i; break; }
+    }
+    var prevP = idx > 0 ? state.posts[idx - 1] : null;
+    var nextP = (idx >= 0 && idx < state.posts.length - 1) ? state.posts[idx + 1] : null;
+    var navCell = function (it, cls, label) {
+      if (!it) return '<span class="pn ' + cls + ' pn-empty"></span>';
+      return '<a class="pn ' + cls + '" href="#/' + encodeURIComponent(it.file) + '">' +
+        '<span class="pn-dir">' + label + '</span>' +
+        '<span class="pn-t">' + esc(it.title) + '</span></a>';
+    };
+    var postnav = (prevP || nextP)
+      ? '<nav class="postnav">' + navCell(prevP, 'prev', '← 上一篇') + navCell(nextP, 'next', '下一篇 →') + '</nav>'
+      : '';
+
     $('#postView').innerHTML =
       '<div class="post-wrap">' +
       '<div class="post-main">' +
@@ -670,6 +704,7 @@
       '<div class="crumb">' + crumb + '</div>' +
       '</div>' +
       '<div class="post-body">' + p.htm + '</div>' +
+      postnav +
       '<a class="btn-back" href="#/">返回文章列表</a>' +
       '</div>' +
       '<aside class="post-aside" id="postAside"><nav class="toc" id="toc"></nav></aside>' +
@@ -679,6 +714,7 @@
     $('#postView').hidden = false;
     window.scrollTo(0, 0);
     buildToc();
+    paintProgress();
   }
 
   function showNotFound(what) {
@@ -692,6 +728,7 @@
     $('#listView').hidden = true;
     $('#postView').hidden = false;
     window.scrollTo(0, 0);
+    paintProgress();
   }
 
   function showAbout() {
@@ -700,6 +737,7 @@
     $('#listView').hidden = true;
     $('#postView').hidden = false;
     window.scrollTo(0, 0);
+    paintProgress();
   }
 
   function showList() {
@@ -707,7 +745,14 @@
     $('#postView').hidden = true;
     $('#postView').innerHTML = '';
     $('#listView').hidden = false;
+    var restore = listMem && listMem.cat === state.cat && !state.q.trim();
+    state.page = restore ? (listMem.page || 1) : 1;
     renderList();
+    if (restore && listMem.y) {
+      var y = listMem.y;
+      setTimeout(function () { window.scrollTo(0, y); }, 0);
+    }
+    paintProgress();
   }
 
   var staticPost = false;   // p/<名字>/index.html 的真路径静态页
@@ -724,13 +769,13 @@
     }
     staticPost = true;
     if (!h || h === '/') {
-      state.view = 'list'; state.cat = ''; state.page = 1;
+      state.view = 'list'; state.cat = '';
       showList();
     } else if (h === '/about') {
       state.view = 'about';
       showAbout();
     } else if (h.indexOf('/c/') === 0) {
-      state.view = 'list'; state.cat = h.slice(3); state.page = 1;
+      state.view = 'list'; state.cat = h.slice(3);
       showList();
     } else if (/\.md$/i.test(h)) {
       state.view = 'post';
@@ -934,7 +979,20 @@
       if (e.key === 'Escape' && document.activeElement === $('#q')) {
         $('#q').value = ''; state.q = ''; state.page = 1; renderList(); $('#q').blur();
       }
+      // 搜索结果里直接回车打开第一篇
+      if (e.key === 'Enter' && document.activeElement === $('#q') && state.view === 'list') {
+        var first = $('#posts .post-card');
+        if (first) { e.preventDefault(); first.click(); }
+      }
+      // 阅读页里 ← / → 翻上一篇下一篇
+      if (state.view === 'post' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
+        var a = document.querySelector('.postnav .pn.' + (e.key === 'ArrowLeft' ? 'prev' : 'next'));
+        if (a && a.getAttribute('href')) { e.preventDefault(); location.href = a.getAttribute('href'); }
+      }
     });
+
+    window.addEventListener('scroll', paintProgress, { passive: true });
 
     window.addEventListener('hashchange', route);
     document.addEventListener('visibilitychange', function () {
