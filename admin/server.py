@@ -132,14 +132,19 @@ def list_posts():
 
 
 def reindex():
-    """按当前 posts/*.md 重写 posts/index.json"""
+    """按当前 posts/*.md 重写 posts/index.json（文章列表没变就不动 updated，避免无谓的脏文件）"""
     files = sorted([n for n in os.listdir(POSTS) if n.lower().endswith(".md")])
-    data = {
-        "updated": time.strftime("%Y-%m-%dT%H:%M:%S"),
-        "posts": files,
-    }
-    write_text(os.path.join(POSTS, "index.json"),
-               json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+    idx_path = os.path.join(POSTS, "index.json")
+    prev = {}
+    if os.path.isfile(idx_path):
+        try:
+            prev = json.loads(read_text(idx_path) or "{}")
+        except Exception:
+            prev = {}
+    same = prev.get("posts") == files
+    stamp = prev.get("updated") if (same and prev.get("updated")) else time.strftime("%Y-%m-%dT%H:%M:%S")
+    data = {"updated": stamp, "posts": files}
+    write_text(idx_path, json.dumps(data, ensure_ascii=False, indent=2) + "\n")
     return files
 
 
