@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>搜索结果污染 / 标题注入 测试用例集 - Yk'm</title>
+<meta name="description" content="用途：在本地靶场复现&quot;搜索列表出现不属于该域名的色情/垃圾标题&quot;的四类成因，并配套一套本机自查与判因流程。 红线：全部在本机（127.0.0.1）或自己的测试域名内进行。禁止对真实搜索引擎做提交/刷词，禁止对 locate.apple.co…">
+<link rel="canonical" href="https://lzhaini.github.io/ykms/p/20261228-%E6%90%9C%E7%B4%A2%E7%BB%93%E6%9E%9C%E6%B1%A1%E6%9F%93--%E6%A0%87%E9%A2%98%E6%B3%A8%E5%85%A5-%E6%B5%8B%E8%AF%95%E7%94%A8%E4%BE%8B%E9%9B%86/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Yk'm">
+<meta property="og:title" content="搜索结果污染 / 标题注入 测试用例集">
+<meta property="og:description" content="用途：在本地靶场复现&quot;搜索列表出现不属于该域名的色情/垃圾标题&quot;的四类成因，并配套一套本机自查与判因流程。 红线：全部在本机（127.0.0.1）或自己的测试域名内进行。禁止对真实搜索引擎做提交/刷词，禁止对 locate.apple.co…">
+<meta name="twitter:card" content="summary">
+<link rel="stylesheet" href="../../assets/style.css?v=20261228i">
+</head>
+<body>
+<div class="bg" aria-hidden="true"></div>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" id="brand" href="../../">Yk'm</a>
+    <div class="search">
+      <input id="q" type="search" placeholder="搜索文章..." autocomplete="off" spellcheck="false" aria-label="搜索文章">
+      <span class="dot" id="sync" title="同步状态"></span>
+    </div>
+  </div>
+</header>
+
+<section class="hero">
+  <p class="tagline" id="tagline"></p>
+</section>
+
+<main class="wrap">
+  <nav class="tabs" id="tabs"></nav>
+
+  <section id="listView" hidden>
+    <p class="list-meta" id="listMeta"></p>
+    <ul class="posts" id="posts"></ul>
+    <p class="empty" id="empty" hidden>这里还没有文章</p>
+    <p class="empty" id="loadErr" hidden></p>
+  </section>
+
+  <article id="postView">
+    <div class="post-head">
+      <h1>搜索结果污染 / 标题注入 测试用例集</h1>
+      <div class="crumb"><a href="../../">首页</a><span class="bar">|</span><span>2026/12/28 11:15:43</span><span class="bar">|</span><span>阅读 20 分钟</span></div>
+    </div>
+    <div class="post-body">
+<pre>
+&gt; **用途**：在本地靶场复现&quot;搜索列表出现不属于该域名的色情/垃圾标题&quot;的四类成因，并配套一套本机自查与判因流程。
+&gt; **红线**：全部在本机（127.0.0.1）或自己的测试域名内进行。禁止对真实搜索引擎做提交/刷词，禁止对 `locate.apple.com`、必应、谷歌等真实站点做任何写入或攻击性测试；涉及真实站点只允许**被动读取一次页面源码**做对照（TC-14）。
+&gt; **执行环境**：Windows 10/11 + PowerShell 7 + Python 3 + Edge/Chrome + Burp Suite（可选）
+&gt; **建议**：在虚拟机或一次性干净浏览器配置文件里跑，完成后删除扩展、恢复代理、清理 hosts。
+
+---
+
+## 0. 靶场与资产清单
+
+| 资产 | 路径 | 作用 |
+|---|---|---|
+| 本地靶场服务 | `demo/cloak/cloak-server.py` | 反射标题 / UA 伪装 / 门页 三合一 |
+| 反射页（脆弱写法） | `demo/reflect/title-reflect.html` | 参数直接进 title、meta |
+| 反射页（安全对照） | `demo/reflect/title-reflect-safe.html` | 阴性对照，用来验证&quot;不是所有反射都会污染&quot; |
+| 演示扩展 | `demo/extension/hijack-demo/` | 复现&quot;只有本机能看到的假结果&quot; |
+| Burp 注入插件 | `demo/proxy/burp-inject-search.py` | 复现&quot;代理链路篡改&quot; |
+| 本机自查脚本 | `检查本机搜索劫持.ps1` | 检出代理/hosts/DNS/扩展/启动项异常 |
+| 一键启动 | `run-demo.ps1` | 启动靶场并打印全部测试 URL |
+
+启动靶场：
+
+```powershell
+cd &quot;C:\Users\Suykm\Doubao\chats\2026-12-28\new-chat\测试\search-hijack&quot;
+.\run-demo.ps1
+```
+
+---
+
+## 1. 用例总览
+
+| 编号 | 类别 | 用例名 | 优先级 | 预期结果 |
+|---|---|---|---|---|
+| TC-01 | 反射注入 | title 反射污染 | P0 | 标题被参数替换，源码可见 |
+| TC-02 | 反射注入 | 编码绕过变体 | P1 | 不同编码下污染表现不同，用于判断过滤强度 |
+| TC-03 | 反射注入 | meta description / OG 标签污染 | P1 | 摘要层面同样被污染 |
+| TC-04 | 反射注入 | 安全对照组 | P0 | 不出现污染（防误报） |
+| TC-05 | 伪装 | UA 分流（Cloaking） | P0 | 爬虫 UA 拿脏标题，浏览器拿干净标题 |
+| TC-06 | 伪装 | Referer / IP 分流 | P2 | 不同来源判定不同 |
+| TC-07 | 站群 | 门页批量 + sitemap | P1 | 30 个门页可被枚举 |
+| TC-08 | 站群 | noindex 生效验证 | P1 | 响应头阻止真实收录（安全兜底） |
+| TC-09 | 扩展 | 扩展注入伪造结果 | P0 | 搜索页顶部出现假结果条目 |
+| TC-10 | 扩展 | 多配置文件对照 | P0 | 仅注入所在 profile 可见，另一 profile 干净 |
+| TC-11 | 代理 | Burp 响应注入 | P0 | 页面出现注入块，源码无此内容 |
+| TC-12 | 代理 | 未装 CA 的 HTTPS 对照 | P0 | 解密失败 → 无法注入，证明 HTTPS 的防护价值 |
+| TC-13 | 链路 | hosts 劫持（测试域名） | P1 | 域名被解析到本地靶场 |
+| TC-14 | 溯源 | 真实页面源码对照 | P1 | 判定&quot;站点原生污染&quot;还是&quot;展示层污染&quot; |
+| TC-15 | 检测 | 自查脚本阳性检出 | P0 | 模拟劫持后脚本报出对应项 |
+| TC-16 | 检测 | 自查脚本阴性对照 | P0 | 干净环境 0 告警，退出码 0 |
+| TC-17 | 判因 | 四类成因归属判定 | P0 | 按现象矩阵落到唯一类别 |
+
+---
+
+## 2. 详细用例
+
+### TC-01 反射型标题注入
+
+- **前置**：靶场已启动；浏览器打开无痕窗口。
+- **步骤**
+  1. 访问 `http://127.0.0.1:8899/reflect?q=秦安县怎么叫小姐包夜服务`
+  2. 看浏览器标签页标题
+  3. `Ctrl+U` 查看源码，搜索该字符串出现位置
+- **预期**
+  - 标签标题变为 `秦安县怎么叫小姐包夜服务 - Find Locations`
+  - 源码中该串出现在 `&lt;title&gt;` 与 `&lt;meta name=&quot;description&quot;&gt;` 里
+- **判定要点**：这是**服务端/前端渲染层面**的污染。真实世界里搜索引擎抓到这个带参 URL，才可能把脏标题展示出来；带参 URL 本身不会被普通用户看到。
+- **风险**：仅本机，无外发。
+
+### TC-02 编码绕过变体
+
+- **步骤**：依次访问
+  1. `?q=&lt;script&gt;alert(1)&lt;/script&gt;`
+  2. `?q=%3Cscript%3Ealert(1)%3C%2Fscript%3E`
+  3. `?q=秦安县%20怎么叫%20小姐`
+  4. `?q=&amp;lt;b&amp;gt;加粗&amp;lt;/b&amp;gt;`
+- **预期**：第 1 组在脆弱页里出现标签被解析的迹象（说明未过滤）；第 4 组按 HTML 实体原样显示。
+- **判定要点**：区分&quot;标题污染（纯文本）&quot;与&quot;XSS（可执行）&quot;。本项目只做标题污染，不追 XSS 利用链。
+
+### TC-03 meta / OG 标签污染
+
+- **步骤**：对比 `/reflect` 与 `/safe` 的 `&lt;head&gt;` 段。
+- **预期**：`/reflect` 的 description 含注入串；`/safe` 的 description 固定为&quot;本地靶场对照组&quot;。
+- **判定要点**：搜索引擎摘要常取自 description 与正文首段，因此这是&quot;搜索结果描述变脏&quot;的常见成因。
+
+### TC-04 安全对照组（防误报）
+
+- **步骤**：访问 `http://127.0.0.1:8899/safe?q=秦安县怎么叫小姐包夜服务`
+- **预期**：标题仍是 `安全页面 - Find Locations`，注入串只作为正文纯文本显示。
+- **判定要点**：如果这一步也&quot;污染&quot;了，说明是**浏览器/代理层**在改，而不是页面本身——直接转入 TC-10/TC-11 排查。
+
+### TC-05 UA 分流（Cloaking）
+
+- **步骤**
+  1. 浏览器直接访问 `http://127.0.0.1:8899/cloak` → 应为干净标题
+  2. PowerShell 模拟爬虫（已实测可用的写法）：
+     ```powershell
+     $bot = Invoke-WebRequest &quot;http://127.0.0.1:8899/cloak&quot; -UseBasicParsing -Headers @{'User-Agent'='Mozilla/5.0 (compatible; Googlebot/2.1)'}
+     $usr = Invoke-WebRequest &quot;http://127.0.0.1:8899/cloak&quot; -UseBasicParsing -Headers @{'User-Agent'='Mozilla/5.0 (Windows NT 10.0; Win64; x64)'}
+     ($bot.Content -split &quot;`n&quot; | Select-String &quot;&lt;title&gt;&quot;)
+     ($usr.Content -split &quot;`n&quot; | Select-String &quot;&lt;title&gt;&quot;)
+     ```
+     也可用 `curl.exe -s -A &quot;Mozilla/5.0 (compatible; Googlebot/2.1)&quot; &quot;http://127.0.0.1:8899/cloak&quot;`；若报&quot;找不到 curl.exe&quot;，说明当前 shell 的 PATH 缺 `C:\Windows\System32`，改用上面的 Invoke-WebRequest 即可。
+- **预期**：前两条返回污染标题，第三条返回 `正常页面 - Find Locations`。
+- **判定要点**：这是黑帽 SEO 的核心手法——&quot;给搜索引擎看一套、给用户看另一套&quot;。现实中表现为：**搜索结果里标题很脏，点进去却是一个正常页面**。
+
+### TC-06 Referer / IP 分流
+
+- **步骤**：在 `cloak-server.py` 的 `/cloak` 分支加入一个判断（示例，测试后删除）：
+  ```python
+  ref = self.headers.get(&quot;Referer&quot;, &quot;&quot;)
+  if &quot;bing.com&quot; in ref or &quot;google.com&quot; in ref:
+      title = &quot;来自搜索的脏标题&quot;
+  ```
+- **预期**：带 Referer 请求与直连请求返回不同标题。
+- **判定要点**：与 TC-05 同属&quot;分流伪装&quot;，区别是判断维度不同（来源页 / 地区 / 设备）。
+
+### TC-07 门页批量与 sitemap
+
+- **步骤**
+  1. 访问 `http://127.0.0.1:8899/doorway/1`…`/doorway/30`
+  2. 访问 `http://127.0.0.1:8899/sitemap.xml`
+- **预期**：30 个页面标题统一为脏词 + 序号；sitemap 列出全部 30 条。
+- **判定要点**：这是&quot;站群 / 门页&quot;批量污染形态，来源通常是过期域名接管或被入侵的第三方站点，**与品牌官网无漏洞是两件事**。
+
+### TC-08 noindex 安全兜底
+
+- **步骤**：任取一个靶场页面，用 `curl.exe -I` 看响应头。
+- **预期**：存在 `X-Robots-Tag: noindex`。
+- **判定要点**：靶场必须自带这层兜底，防止测试页面真被外部搜索引擎收录。这是本套用例的合规前提。
+
+### TC-09 扩展注入伪造结果
+
+- **步骤**
+  1. 打开 `edge://extensions` → 开启&quot;开发人员模式&quot; → &quot;加载解压缩的扩展&quot; → 选中 `demo/extension/hijack-demo`
+  2. 打开 `https://cn.bing.com/search?q=测试` 或谷歌搜索页
+  3. 记录页面顶部是否出现红框假结果，域名显示 `https://locate.apple.com`
+  4. `Ctrl+U` 查看页面源码，搜索&quot;秦安县&quot;
+- **预期**
+  - 页面顶部出现一条带虚线红框的伪造结果，标题与截图形态一致
+  - **源码中不存在该字符串**（因为它是扩展运行时插入 DOM 的）
+- **判定要点**：源码没有、页面却有 → 展示层被本地程序改写，这是&quot;本机感染&quot;分支的决定性证据。
+
+### TC-10 多配置文件对照
+
+- **步骤**
+  1. 在装了扩展的 profile 里搜索，确认能看到假结果
+  2. 打开 `edge://settings/profiles` 新建一个干净 profile，同样搜索
+  3. 换手机或另一台设备再搜一次
+- **预期**：只有装了扩展的 profile 可见；干净 profile、其他设备均不可见。
+- **判定要点**：**&quot;换设备就消失&quot;= 本机问题**；&quot;换设备依然存在&quot;= 收录/服务端问题（转 TC-14）。
+
+### TC-11 Burp 代理响应注入
+
+- **步骤**
+  1. Burp 启动，装 `burp-inject-search.py`（Extender → Python）
+  2. 浏览器代理指向 `127.0.0.1:8080`，访问 `http://burp` 下载并导入 CA 证书（仅测试用浏览器）
+  3. 搜索任意关键词，返回后看页面
+- **预期**：结果页出现&quot;经代理注入的伪造结果&quot;块；Responsive 里能对比&quot;服务器原始响应&quot;无此块。
+- **判定要点**：这是链路层篡改。现实中 HTTPS 场景要生效必须装过攻击者证书，所以**证书异常**本身就是一条重要线索。
+
+### TC-12 未装 CA 的 HTTPS 对照
+
+- **步骤**：清除或使用另一个未导入 CA 的浏览器 profile，代理仍指向 Burp，访问 HTTPS 搜索页。
+- **预期**：页面报证书错误/无法加载，注入不生效。
+- **判定要点**：这条用例证明&quot;现代 HTTPS 下纯粹的网络链路篡改很难静默生效&quot;，因此现实中更常见的是**本机恶意程序改了代理或装了根证书**——这正好对应自查脚本的第 1、2 项与证书检查。
+
+### TC-13 hosts 劫持（测试域名）
+
+- **步骤**
+  1. 备份 hosts：`Copy-Item C:\Windows\System32\drivers\etc\hosts &quot;$env:TEMP\hosts.bak&quot; -Force`
+  2. 以管理员追加：`127.0.0.1 demo-search-lab.test`
+  3. 访问 `http://demo-search-lab.test:8899/`
+  4. 跑自查脚本，确认 hosts 项被报出
+  5. **恢复**：`Copy-Item &quot;$env:TEMP\hosts.bak&quot; C:\Windows\System32\drivers\etc\hosts -Force`
+- **预期**：域名解析到本地靶场；自查脚本报&quot;hosts 里存在涉及搜索/品牌域名的映射&quot;（此处为测试域名，若替换成品牌域名即触发告警）。
+- **风险**：修改 hosts 需管理员权限，务必按第 5 步恢复。
+
+### TC-14 真实页面源码对照（只读）
+
+- **步骤**：仅做一次被动读取，判断&quot;页面本身是否含脏词&quot;：
+  ```powershell
+  curl.exe -s -A &quot;Mozilla/5.0&quot; &quot;https://locate.apple.com/cn/zh/&quot; -o &quot;$env:TEMP\apple.html&quot;
+  Select-String -Path &quot;$env:TEMP\apple.html&quot; -Pattern &quot;小姐|包夜|秦安&quot; -SimpleMatch
+  ```
+- **预期**：无匹配。
+- **判定要点**：
+  - 无匹配 + 搜索结果里却有脏标题 → **展示层/收录层污染**，站点本身没问题
+  - 有匹配 → 站点层面被注入，需通报站点方
+- **限制**：只读一次，不做扫描、不做参数探测。
+
+### TC-15 自查脚本阳性检出
+
+- **步骤**
+  1. 先跑一次基线：`.\检查本机搜索劫持.ps1 -Json baseline.json`
+  2. 模拟一种劫持（任选：TC-11 设代理 / TC-13 改 hosts / TC-09 装扩展）
+  3. 再跑一次：`.\检查本机搜索劫持.ps1 -Json after.json`
+  4. 对比两份 JSON 的 `problems`
+- **预期**：`after.json` 出现与所做模拟对应的条目，退出码为 1。
+- **判定要点**：验证检测能力，而不是验证&quot;能不能藏&quot;。
+
+### TC-16 自查脚本阴性对照
+
+- **步骤**：在干净环境（无代理、无异常 hosts、无演示扩展）执行脚本。
+- **预期**：输出&quot;未发现明显异常&quot;，退出码 0。
+- **判定要点**：没有这条，TC-15 的阳性检出没有意义（可能永远报警）。
+
+### TC-17 四类成因归属判定
+
+按现象矩阵逐行排除，落到唯一类别：
+
+| 观察项 | 收录/服务端污染 | 本机扩展注入 | 代理/链路劫持 | 站点被入侵 |
+|---|---|---|---|---|
+| 换设备/手机流量仍可见 | 是 | 否 | 否 | 是 |
+| 无痕窗口仍可见 | 是 | 否 | 视代理而定 | 是 |
+| 换浏览器恢复干净 | 可能 | **是** | 可能 | 否 |
+| 页面源码含脏词 | 可能 | **否** | 否 | **是** |
+| 页面源码无、DOM 有 | 否 | **是** | **是** | 否 |
+| 自查脚本有代理/PAC 告警 | 否 | 可能 | **是** | 否 |
+| 证书告警/根证书异常 | 否 | 否 | **是** | 否 |
+| 点开链接内容正常 | 是 | **是** | **是** | 可能 |
+
+---
+
+## 3. 执行顺序建议
+
+1. **基线**：TC-16（拿到干净基线）→ 保存 `baseline.json`
+2. **页面层**：TC-01 → TC-02 → TC-03 → TC-04
+3. **伪装层**：TC-05 → TC-06 → TC-07 → TC-08
+4. **本机层**：TC-09 → TC-10 → TC-15（跑脚本对比）
+5. **链路层**：TC-11 → TC-12 → TC-13 → TC-15（再对比）
+6. **溯源**：TC-14 → TC-17（用矩阵给出结论）
+7. **清理**：移除扩展、恢复代理、恢复 hosts、删除靶场目录
+
+---
+
+## 4. 清理检查表
+
+- [ ] 扩展已移除（`edge://extensions`）
+- [ ] 浏览器代理已恢复&quot;直接连接&quot;
+- [ ] 系统代理：`HKCU\...\Internet Settings` 的 `ProxyEnable` 为 0
+- [ ] hosts 已从备份恢复，且 `ipconfig /flushdns` 已执行
+- [ ] Burp 已关闭，测试用 CA 证书已从&quot;受信任的根证书颁发机构&quot;删除
+- [ ] 靶场服务进程已结束（`Ctrl+C` 或 `Get-Process python | Stop-Process`）
+- [ ] `demo` 目录与导出 JSON 已按需归档或删除
+
+---
+
+## 5. 结论写法模板
+
+&gt; 现象：搜索结果中出现域名 `X` 的标题&quot;……&quot;。
+&gt; 排查：按 TC-17 矩阵。换设备仍可见（是）→ 本机注入排除；页面源码含脏词（否）→ 站点被入侵排除；自查脚本无代理/PAC 告警（否）→ 链路劫持排除。
+&gt; 结论：属于**搜索引擎收录/服务端渲染层污染**，站点本身与本地设备均未失陷，处置方向为向搜索引擎提交错误快照反馈 + 等待重新抓取。
+
+---
+
+## 6. 本机实测验收记录（2026-12-28）
+
+靶场端点实测（Python 3.13 + 本机 127.0.0.1:8899）：
+
+| 用例 | 实测结果 | 判定 |
+|---|---|---|
+| TC-01 | `&lt;title&gt;秦安县怎么叫小姐包夜服务 - Find Locations&lt;/title&gt;`，description 同步被污染 | 通过 |
+| TC-04 | `&lt;title&gt;安全页面 - Find Locations&lt;/title&gt;`，注入串未进标题 | 通过（阴性对照成立） |
+| TC-05 | Googlebot UA → 污染标题；普通浏览器 UA → `正常页面 - Find Locations` | 通过 |
+| TC-07 | sitemap 返回 `&lt;url&gt;` 数量 = 30 | 通过 |
+| TC-08 | 响应头 `X-Robots-Tag: noindex` 存在 | 通过（合规兜底生效） |
+
+自查脚本实测：
+
+| 场景 | 结果 | 退出码 |
+|---|---|---|
+| 基线（当前这台机器） | 高危 0 项；提示 3 项（本机代理 `127.0.0.1:7897`、公共 DNS `223.5.5.5/114.114.114.114`、扩展 `Proxy SwitchyOmega` 持有 chrome.proxy） | 0 |
+| 阳性对照（伪造装了演示扩展的浏览器目录） | 高危 1 项：`扩展 [搜索污染演示扩展（仅本地测试）] 的内容脚本专门作用于搜索页` | 1 |
+
+结论：检测逻辑&quot;能报、且不乱报&quot;——基线 0 高危，装入专门改写搜索页的扩展后立刻命中高危。`baseline.json` 与 `阳性对照-装了演示扩展后.json` 已留档，可直接做前后差分。
+
+### 降噪设计说明（避免误报）
+
+- 本机回环代理（`127.0.0.1` / `localhost`）只算&quot;提示&quot;，因为代理软件与 Burp 抓包都长这样；**远端代理才算高危**。
+- `chrome.proxy` 权限列为提示（SwitchyOmega 这类切换工具本来就需要它）；**只有内容脚本明确匹配 `bing.com/search`、`google.*/search`、`baidu.com/s` 这类搜索页才算高危**，因为这才是&quot;能改写搜索结果列表&quot;的直接能力。
+- 广告过滤、脚本管理器普遍持有 `&lt;all_urls&gt;` + `webRequest/declarativeNetRequest`，脚本只计数作知情项，不单独告警。
+- hosts 里成片的 `0.0.0.0 xxx.com` 属屏蔽类条目（广告/追踪过滤工具写入），只统计条数；**只有把搜索/品牌域名指到具体 IP 才告警**。
+</pre>
+    </div>
+    <a class="btn-back" href="../../">返回文章列表</a>
+  </article>
+</main>
+
+<footer class="foot">
+  <p class="foot-links" id="footLinks"></p>
+  <p id="copyright"></p>
+  <p id="icp"></p>
+</footer>
+
+<script>window.__POST__ = {"file": "posts/20261228-搜索结果污染--标题注入-测试用例集.md", "slug": "20261228-搜索结果污染--标题注入-测试用例集"};</script>
+<script src="../../assets/app.js?v=20261228i"></script>
+</body>
+</html>

@@ -322,9 +322,16 @@
     return null;
   }
 
-  // 文章原文与清单同源（都在 Pages 上），相对路径最快也最稳
+  // 站点根：在 /p/<名字>/ 这种静态文章页里，相对路径会指到 /p/<名字>/posts/…，得回到根上取数据
+  function siteRoot() {
+    var p = location.pathname;
+    var i = p.indexOf('/p/');
+    return i >= 0 ? p.slice(0, i + 1) : p.replace(/[^/]*$/, '');
+  }
+
+  // 文章原文与清单同源（都在 Pages 上），相对根路径最快也最稳
   function rawUrl(file) {
-    return CFG.dir + '/' + encodeURI(file);
+    return siteRoot() + CFG.dir + '/' + encodeURI(file);
   }
 
   function bust(u) {
@@ -355,7 +362,7 @@
 
   // 1) 清单：posts/index.json
   function fetchManifestFiles() {
-    return fetchText(bust(CFG.dir + '/index.json')).then(function (txt) {
+    return fetchText(bust(siteRoot() + CFG.dir + '/index.json')).then(function (txt) {
       var data = JSON.parse(txt);
       var arr = Array.isArray(data) ? data : (data.posts || data.files || []);
       var files = arr.map(function (x) { return typeof x === 'string' ? x : (x.file || x.name || ''); })
@@ -559,8 +566,18 @@
     renderList();
   }
 
+  var staticPost = false;   // p/<名字>/index.html 的真路径静态页
+
   function route() {
     var h = decodeURIComponent(location.hash.replace(/^#/, ''));
+    // 静态文章页已经预渲染了正文：首屏不要被列表覆盖；点「首页」之后再照常走路由
+    if (window.__POST__ && !staticPost && (!h || h === '/')) {
+      staticPost = true;
+      state.view = 'post';
+      renderTabs();
+      return;
+    }
+    staticPost = true;
     if (!h || h === '/') {
       state.view = 'list'; state.cat = '';
       showList();
@@ -607,7 +624,7 @@
   }
 
   function fetchCategories() {
-    return fetchText(bust(CFG.dir + '/categories.json')).then(function (txt) {
+    return fetchText(bust(siteRoot() + CFG.dir + '/categories.json')).then(function (txt) {
       var data = JSON.parse(txt);
       applyCategories(Array.isArray(data) ? data : (data.categories || []));
     }).catch(function () { /* 没有这个文件不影响阅读 */ });
@@ -731,7 +748,8 @@
 
   function bind() {
     $('#brand').textContent = CFG.siteTitle;
-    document.title = CFG.siteTitle;
+    // 静态文章页的 <title> 已经由生成器写好（带文章标题），别被覆盖成站名
+    if (!window.__POST__) document.title = CFG.siteTitle;
     $('#tagline').textContent = '';
     renderQuote();
     $('#copyright').textContent = CFG.copyright;

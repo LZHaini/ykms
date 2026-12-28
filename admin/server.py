@@ -11,6 +11,7 @@ Yk'm 博客本地管理后台
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -27,7 +28,7 @@ HOST = "127.0.0.1"
 
 DEFAULT_CATEGORIES = ["首页", "学习资料", "收藏"]
 CATS_FILE = os.path.join(POSTS, "categories.json")
-SKIP_DIRS = {".git", "admin", "node_modules", "__pycache__", ".github"}
+SKIP_DIRS = {".git", "admin", "node_modules", "__pycache__", ".github", "p"}
 
 
 # ---------------- 基础工具 ----------------
@@ -146,6 +147,10 @@ def reindex():
     stamp = prev.get("updated") if (same and prev.get("updated")) else time.strftime("%Y-%m-%dT%H:%M:%S")
     data = {"updated": stamp, "posts": files}
     write_text(idx_path, json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+    try:
+        write_pages()       # 每篇文章的静态页 p/<名字>/index.html
+    except Exception as e:
+        print("静态页生成失败：%s" % e)
     write_sitemap()
     return files
 
@@ -155,7 +160,11 @@ def slugify(title):
     return s[:40] or "post"
 
 
-# ---------------- SEO 附属文件：sitemap.xml / robots.txt ----------------
+# ---------------- SEO 附属文件：sitemap.xml / robots.txt / p/<文章>/index.html ----------------
+ASSET_VER = "20261228i"
+PAGES_DIR = "p"
+
+
 def site_base():
     owner, repo = repo_info()
     if owner and repo:
@@ -163,17 +172,174 @@ def site_base():
     return "/"
 
 
+def post_slug(p):
+    """posts/xxx.md → xxx（目录名也用它）"""
+    return re.sub(r"\.md$", "", p["name"], flags=re.I)
+
+
+def page_url(p):
+    return site_base() + PAGES_DIR + "/" + quote(post_slug(p)) + "/"
+
+
+def html_esc(s):
+    return (str(s or "").replace("&", "&amp;").replace("<", "&lt;")
+            .replace(">", "&gt;").replace('"', "&quot;"))
+
+
+def describe(md_text, n=120):
+    t = re.sub(r"```[\s\S]*?```", " ", md_text)
+    t = re.sub(r"^#{1,6}\s+", "", t, flags=re.M)
+    t = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", t)
+    t = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", t)
+    t = re.sub(r"^\s*>\s?", "", t, flags=re.M)
+    t = re.sub(r"^\s*(?:[-*+]|\d+[.)])\s+", "", t, flags=re.M)
+    t = re.sub(r"[*_~`]", "", t)
+    t = re.sub(r"\s+", " ", t).strip()
+    return (t[:n].rstrip() + "…") if len(t) > n else t
+
+
+def md_to_html(md_text):
+    """用 python-markdown 把正文渲染成静态 HTML；没装库就退化成 <pre>，不至于发布出错。"""
+    try:
+        import markdown
+        return markdown.markdown(
+            md_text, extensions=["fenced_code", "tables", "sane_lists", "nl2br"])
+    except Exception:
+        return "<pre>" + html_esc(md_text) + "</pre>"
+
+
+PAGE_TPL = """<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title} - Yk'm</title>
+<meta name="description" content="{desc}">
+<link rel="canonical" href="{url}">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Yk'm">
+<meta property="og:title" content="{title}">
+<meta property="og:description" content="{desc}">
+<meta name="twitter:card" content="summary">
+<link rel="stylesheet" href="../../assets/style.css?v={ver}">
+</head>
+<body>
+<div class="bg" aria-hidden="true"></div>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" id="brand" href="../../">Yk'm</a>
+    <div class="search">
+      <input id="q" type="search" placeholder="搜索文章..." autocomplete="off" spellcheck="false" aria-label="搜索文章">
+      <span class="dot" id="sync" title="同步状态"></span>
+    </div>
+  </div>
+</header>
+
+<section class="hero">
+  <p class="tagline" id="tagline"></p>
+</section>
+
+<main class="wrap">
+  <nav class="tabs" id="tabs"></nav>
+
+  <section id="listView" hidden>
+    <p class="list-meta" id="listMeta"></p>
+    <ul class="posts" id="posts"></ul>
+    <p class="empty" id="empty" hidden>这里还没有文章</p>
+    <p class="empty" id="loadErr" hidden></p>
+  </section>
+
+  <article id="postView">
+    <div class="post-head">
+      <h1>{title}</h1>
+      <div class="crumb"><a href="../../">首页</a><span class="bar">|</span><span>{when}</span><span class="bar">|</span><span>阅读 {minutes} 分钟</span></div>
+    </div>
+    <div class="post-body">
+{body}
+    </div>
+    <a class="btn-back" href="../../">返回文章列表</a>
+  </article>
+</main>
+
+<footer class="foot">
+  <p class="foot-links" id="footLinks"></p>
+  <p id="copyright"></p>
+  <p id="icp"></p>
+</footer>
+
+<script>window.__POST__ = {meta};</script>
+<script src="../../assets/app.js?v={ver}"></script>
+</body>
+</html>
+"""
+
+
+def write_pages():
+    """每篇文章生成 p/<名字>/index.html：真路径、200、自带 title/description/canonical。
+
+    这样搜索引擎能按文章单独收录；站点里的 #/xxx.md 旧链接照旧可用。
+    已删除文章留下的目录会一起清掉，内容没变则不重写（避免无谓的脏改动）。
+    """
+    posts = list_posts()
+    root_pages = os.path.join(ROOT, PAGES_DIR)
+    for p in posts:
+        try:
+            meta, body = parse_post(read_text(safe_path(p["file"])))
+        except Exception:
+            continue
+        slug = post_slug(p)
+        title = p.get("title") or slug
+        desc = meta_get(meta, "summary") or meta_get(meta, "description") or describe(body)
+        when = (p.get("date") or "").strip()
+        if when:
+            d10 = when[:10]
+            if re.match(r"^\d{4}-\d{2}-\d{2}$", d10):
+                when = d10.replace("-", "/") + when[10:]
+        minutes = max(1, round(p.get("words", 0) / 400.0))
+        text = PAGE_TPL.format(
+            title=html_esc(title), desc=html_esc(desc), url=page_url(p),
+            when=html_esc(when or "未标注时间"), minutes=minutes,
+            body=md_to_html(body), ver=ASSET_VER,
+            meta=json.dumps({"file": p["file"], "slug": slug}, ensure_ascii=False),
+        )
+        full = os.path.join(root_pages, slug, "index.html")
+        old = read_text(full) if os.path.isfile(full) else ""
+        if old != text:
+            write_text(full, text)
+
+    # 清掉已删除文章留下的目录
+    keep = set(post_slug(p) for p in posts)
+    if os.path.isdir(root_pages):
+        for name in os.listdir(root_pages):
+            if name in keep:
+                continue
+            victim = os.path.join(root_pages, name)
+            if os.path.isdir(victim):
+                shutil.rmtree(victim, ignore_errors=True)
+            else:
+                try:
+                    os.remove(victim)
+                except OSError:
+                    pass
+    return len(posts)
+
+
 def write_sitemap():
-    """按当前文章清单重建根目录 sitemap.xml（内容不变就不改写，避免每次都脏文件）。"""
+    """按当前文章清单重建根目录 sitemap.xml（内容不变就不改写，避免每次都脏文件）。
+
+    文章地址一律用真路径 p/<名字>/（由 write_pages 生成静态页），
+    不再用 #/xxx.md 这种带片段的形式——Sitemap 协议不接受 # 后面的部分。
+    """
     base = site_base()
     today = time.strftime("%Y-%m-%d")
     rows = [(base, today, "1.0")]
     for p in list_posts():
         last = (p.get("date") or "")[:10] or today
-        rows.append((base + "#/" + quote(p["name"]), last, "0.8"))
+        rows.append((page_url(p), last, "0.8"))
 
     lines = ['<?xml version="1.0" encoding="UTF-8"?>',
-             '<!-- 由 admin/server.py 自动生成；博客是 hash 路由，文章地址带 #/ -->',
+             '<!-- 由 admin/server.py 自动生成；文章地址为 p/<名字>/ 的真静态页 -->',
              '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
     for loc, last, pri in rows:
         lines += ["  <url>",
@@ -576,6 +742,10 @@ def main():
         except ValueError:
             pass
     srv = ThreadingHTTPServer((HOST, port), Handler)
+    try:
+        write_pages()
+    except Exception as e:
+        print("静态页生成失败：%s" % e)
     try:
         write_sitemap()
     except Exception as e:
