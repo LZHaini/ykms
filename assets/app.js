@@ -721,6 +721,8 @@
 
   function paintProgress() {
     var box = $('#progress');
+    var top = $('#toTop');
+    if (top) top.hidden = window.pageYOffset < 400;   // 滚过一屏才给「回到顶部」
     if (!box) return;
     if (state.view !== 'post') { box.hidden = true; box.style.width = '0'; return; }
     box.hidden = false;
@@ -1113,6 +1115,11 @@
     });
 
     window.addEventListener('scroll', paintProgress, { passive: true });
+
+    var toTop = $('#toTop');
+    if (toTop) toTop.addEventListener('click', function () {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
 
     // 收藏 / 取消收藏：列表卡片上的小星和文章页的按钮共用一套逻辑
     document.addEventListener('click', function (e) {

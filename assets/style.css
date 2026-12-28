@@ -602,19 +602,181 @@ mark{
 .foot-links a{ margin: 0 8px; }
 .foot-links a:hover{ color: var(--accent); }
 
-/* ============ 响应式 ============ */
+/* 回到顶部：滚过一屏才出现，手机上尤其好用 */
+.to-top{
+  position: fixed;
+  right: 16px;
+  bottom: 20px;
+  z-index: 30;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid rgba(0,0,0,.06);
+  border-radius: 50%;
+  background: rgba(255,255,255,.9);
+  color: var(--ink-2);
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(20,40,60,.16);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: opacity .18s, transform .18s, color .15s;
+}
+.to-top:hover{ color: var(--accent); transform: translateY(-2px); }
+.to-top[hidden]{ display: none; }
+@media (max-width: 560px){
+  .to-top{ right: 12px; bottom: 16px; width: 38px; height: 38px; }
+}
+
+/* ============ 响应式：电脑 / 平板 / 手机 ============ */
+/* 长单词、长链接不要撑破卡片和正文 */
+.post-title, .post-sum, .post-body, .pn-t{ overflow-wrap: anywhere; }
+
+/* ——— 平板横屏 / 小笔记本（≤1024） ——— */
+@media (max-width: 1024px){
+  .wrap{ padding: 0 18px 32px; }
+  .topbar-in{ padding: 11px 18px; }
+  .hero{ height: 168px; }
+  .post-aside{ flex-basis: 168px; }
+}
+
+/* ——— 平板竖屏 / 大手机（≤720） ——— */
 @media (max-width: 720px){
+  body{ font-size: 15px; }
+  .topbar-in{ padding: 10px 12px; gap: 10px; }
   .hero{ height: 140px; }
   .tagline{ font-size: 16px; letter-spacing: .08em; }
   .search input{ width: 150px; }
   .brand{ font-size: 16.5px; }
-  .wrap{ padding: 0 12px 28px; }
+  .wrap{ padding: 0 12px 28px; margin-top: -20px; }
+
+  /* 平板宽度下卡片两列，手机回到一列 */
+  .posts{
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .posts .post-card{ margin-bottom: 0; height: 100%; }
+  .posts .card-line{ height: 100%; }
+  .posts .post-card.has-thumb .card-thumb{ width: 96px; height: 70px; }
+  .posts .fav-btn{ top: 7px; right: 6px; }
+
+  /* 标签横向滑动，不折成两行 */
+  .tabs{
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    margin-bottom: 14px;
+    padding-bottom: 2px;
+  }
+  .tabs::-webkit-scrollbar{ display: none; }
+  .tab{ flex: none; white-space: nowrap; padding: 7px 15px; }
+
   .post-card{ padding: 14px 16px; padding-right: 42px; }
   .fav-btn{ top: 7px; right: 6px; }
   .post-card.has-thumb{ gap: 10px; }
   .post-card.has-thumb .card-thumb{ width: 92px; height: 66px; border-radius: 6px; }
   .post-title{ font-size: 15.5px; }
+  .post-sum{ -webkit-line-clamp: 2; }
   #postView, .about-box{ padding: 20px 18px 24px; }
   .post-head h1{ font-size: 18px; }
+  .post-cover{ aspect-ratio: 3 / 2; }
   .bg{ background-attachment: scroll; }
+}
+
+/* ——— 手机（≤560） ——— */
+@media (max-width: 560px){
+  body{ font-size: 15px; line-height: 1.85; }
+  .hero{ height: 124px; padding: 0 14px; }
+  .tagline{
+    font-size: 15px;
+    line-height: 1.85;
+    letter-spacing: .04em;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .tagline .who{ font-size: 11.5px; letter-spacing: .12em; margin-top: 5px; }
+  /* 搜索框吃掉剩余宽度，指纹点缩小 */
+  .topbar-in{ gap: 8px; }
+  .brand{ font-size: 16px; letter-spacing: .04em; }
+  .search{ flex: 1 1 auto; min-width: 0; gap: 8px; }
+  .search input{ width: 100%; min-width: 0; height: 34px; font-size: 13px; }
+  .dot{ width: 6px; height: 6px; }
+
+  .wrap{ padding: 0 10px 24px; margin-top: -18px; }
+  .list-meta{ font-size: 12px; }
+
+  .post-card{ padding: 13px 14px; padding-right: 38px; border-radius: 10px; }
+  .posts{ grid-template-columns: 1fr; gap: 10px; }
+  .post-card.has-thumb{ gap: 10px; }
+  .post-card.has-thumb .card-thumb,
+  .posts .post-card.has-thumb .card-thumb{ width: 78px; height: 58px; }
+  .post-card:hover{ transform: none; }
+  .post-title{ font-size: 15px; line-height: 1.5; }
+  .post-meta{ font-size: 11.5px; gap: 4px; }
+  .post-sum{ font-size: 12.5px; line-height: 1.65; }
+
+  /* 分页：总页数单独一行，四个按钮平分整行 */
+  .pager{ gap: 6px; margin: 18px 0 4px; }
+  .pager .pg-info{ order: -1; flex: 0 0 100%; text-align: center; padding: 0; }
+  .pager .pg{ flex: 1 1 0; min-width: 0; padding: 9px 4px; font-size: 12.5px; }
+
+  #postView, .about-box{ padding: 16px 14px 20px; border-radius: 10px; }
+  .post-head h1{ font-size: 17px; line-height: 1.5; }
+  .crumb{ font-size: 11.5px; gap: 6px; }
+  .post-body{ font-size: 15px; line-height: 1.9; margin-top: 14px; padding-top: 14px; }
+  .post-body h2{ font-size: 16.5px; }
+  .post-body h3{ font-size: 15px; }
+  /* 手机上目录太长会挤占正文，收成一个可滚动的小块 */
+  .post-aside{
+    margin: 0 0 12px;
+    padding: 8px 12px 10px;
+    max-height: 34vh;
+    overflow: auto;
+  }
+  .post-body pre{ padding: 12px; font-size: 12.5px; }
+  .post-body pre code{ font-size: 12.5px; }
+  .post-body blockquote{ padding-left: 12px; }
+  .postnav{ gap: 8px; margin: 20px 0 2px; }
+  .postnav .pn{ padding: 10px 12px; }
+  .btn-back{ margin-top: 20px; padding: 9px 20px; }
+  .foot{ padding: 14px 12px 16px; font-size: 12px; }
+}
+
+/* ——— 小屏手机（≤400） ——— */
+@media (max-width: 400px){
+  .brand{ font-size: 15px; }
+  .tab{ padding: 6px 12px; font-size: 13px; }
+  .post-card.has-thumb .card-thumb,
+  .posts .post-card.has-thumb .card-thumb{ width: 64px; height: 50px; }
+  .post-title{ font-size: 14.5px; }
+  .pager .pg{ font-size: 12px; padding: 8px 2px; }
+}
+
+/* ——— 触屏设备：加大点击区、去掉悬停位移 ——— */
+@media (hover: none), (pointer: coarse){
+  .post-card:hover{ transform: none; box-shadow: 0 2px 14px rgba(20,40,60,.07); background: var(--card); }
+  .post-card:hover .post-title{ color: #1d2025; }
+  .fav-btn{ width: 34px; height: 34px; font-size: 18px; top: 6px; right: 4px; }
+  .fav-btn:hover{ transform: none; background: transparent; }
+  .fav-btn.post-fav{ width: auto; height: 34px; padding: 0 16px; }
+  .tab{ padding-top: 8px; padding-bottom: 8px; }
+  .toc a{ padding-top: 7px; padding-bottom: 7px; }
+  .bg{ background-attachment: scroll; }
+}
+
+/* ——— 刘海屏（只在窄屏生效）：左右留出安全区 ——— */
+@supports (padding: env(safe-area-inset-left)){
+  @media (max-width: 720px){
+    .topbar-in, .wrap, .foot{
+      padding-left: max(10px, env(safe-area-inset-left));
+      padding-right: max(10px, env(safe-area-inset-right));
+    }
+    .foot{ padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+  }
 }
