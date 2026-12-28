@@ -1,0 +1,47 @@
+# push 到 main 后：生成文章清单 → 部署到 GitHub Pages
+# 仓库 Settings → Pages → Source 选 "GitHub Actions"
+name: 构建并发布
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 生成文章清单 posts/index.json
+        run: |
+          python3 - <<'PY'
+          import glob, json, os, datetime
+          files = sorted(os.path.basename(p) for p in glob.glob('posts/*.md'))
+          data = {
+            "updated": datetime.datetime.utcnow().strftime('%Y-%m-%dT%H:%M:%SZ'),
+            "posts": files,
+          }
+          os.makedirs('posts', exist_ok=True)
+          with open('posts/index.json', 'w', encoding='utf-8') as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+          print(f'共 {len(files)} 篇：', files)
+          PY
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+
+      - id: deployment
+        uses: actions/deploy-pages@v4

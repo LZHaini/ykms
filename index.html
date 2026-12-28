@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>我的博客</title>
+<meta name="description" content="一个极简的 GitHub Pages 帖子博客">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<div id="app">
+  <header class="site-head">
+    <a class="brand" href="#" id="brand">我的博客</a>
+    <div class="search">
+      <input id="q" type="search" placeholder="搜索标题 / 标签 / 正文…" autocomplete="off" spellcheck="false" aria-label="搜索文章">
+      <kbd>/</kbd>
+    </div>
+    <span class="sync" id="sync" title="同步状态"><i></i><span id="syncText">已同步</span></span>
+  </header>
+
+  <main id="main">
+    <section id="listView">
+      <p class="list-meta" id="listMeta"></p>
+      <ul class="posts" id="posts"></ul>
+      <p class="empty" id="empty" hidden>没有匹配的文章</p>
+      <p class="empty" id="loadErr" hidden></p>
+    </section>
+
+    <article id="postView" hidden></article>
+  </main>
+
+  <footer class="site-foot">
+    <span id="footLeft">用 Markdown 写作 · 由 GitHub Pages 托管</span>
+    <a href="#" id="footRight">回到首页</a>
+  </footer>
+</div>
+<script src="assets/app.js"></script>
+</body>
+</html>
