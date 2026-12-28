@@ -1,0 +1,10 @@
+# Yk'm · robots.txt
+# 站点：https://lzhaini.github.io/ykms/
+
+User-agent: *
+Allow: /
+# 管理面板只是本地工具的静态副本，对搜索引擎无意义
+Disallow: /ykms/admin/
+
+# 页面清单（由管理面板在每次同步前自动重建）
+Sitemap: https://lzhaini.github.io/ykms/sitemap.xml

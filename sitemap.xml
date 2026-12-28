@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 由 admin/server.py 自动生成；博客是 hash 路由，文章地址带 #/ -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://lzhaini.github.io/ykms/</loc>
+    <lastmod>2026-12-28</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>https://lzhaini.github.io/ykms/#/20261228-%E6%88%91%E7%9A%84%E5%8D%9A%E5%AE%A2%E6%9C%AC%E5%9C%B0%E7%AE%A1%E7%90%86%E9%9D%A2%E6%9D%BF.md</loc>
+    <lastmod>2026-12-28</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://lzhaini.github.io/ykms/#/hello-world.md</loc>
+    <lastmod>2026-12-28</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://lzhaini.github.io/ykms/#/2026-12-27-search.md</loc>
+    <lastmod>2026-12-27</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://lzhaini.github.io/ykms/#/2026-12-26-write.md</loc>
+    <lastmod>2026-12-26</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+  </url>
+</urlset>

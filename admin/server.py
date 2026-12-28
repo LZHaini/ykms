@@ -17,7 +17,7 @@ import threading
 import time
 import webbrowser
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
-from urllib.parse import urlparse, parse_qs, unquote
+from urllib.parse import urlparse, parse_qs, unquote, quote
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ADMIN = os.path.join(ROOT, "admin")
@@ -146,12 +146,58 @@ def reindex():
     stamp = prev.get("updated") if (same and prev.get("updated")) else time.strftime("%Y-%m-%dT%H:%M:%S")
     data = {"updated": stamp, "posts": files}
     write_text(idx_path, json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+    write_sitemap()
     return files
 
 
 def slugify(title):
     s = re.sub(r"[^\w\u4e00-\u9fa5\- ]+", "", title).strip().replace(" ", "-")
     return s[:40] or "post"
+
+
+# ---------------- SEO 附属文件：sitemap.xml / robots.txt ----------------
+def site_base():
+    owner, repo = repo_info()
+    if owner and repo:
+        return "https://%s.github.io/%s/" % (owner.lower(), repo)
+    return "/"
+
+
+def write_sitemap():
+    """按当前文章清单重建根目录 sitemap.xml（内容不变就不改写，避免每次都脏文件）。"""
+    base = site_base()
+    today = time.strftime("%Y-%m-%d")
+    rows = [(base, today, "1.0")]
+    for p in list_posts():
+        last = (p.get("date") or "")[:10] or today
+        rows.append((base + "#/" + quote(p["name"]), last, "0.8"))
+
+    lines = ['<?xml version="1.0" encoding="UTF-8"?>',
+             '<!-- 由 admin/server.py 自动生成；博客是 hash 路由，文章地址带 #/ -->',
+             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
+    for loc, last, pri in rows:
+        lines += ["  <url>",
+                  "    <loc>%s</loc>" % loc.replace("&", "&amp;"),
+                  "    <lastmod>%s</lastmod>" % last,
+                  "    <changefreq>daily</changefreq>",
+                  "    <priority>%s</priority>" % pri,
+                  "  </url>"]
+    lines.append("</urlset>")
+    text = "\n".join(lines) + "\n"
+
+    path = os.path.join(ROOT, "sitemap.xml")
+    old = read_text(path) if os.path.isfile(path) else ""
+    if old != text:
+        write_text(path, text)
+
+    # robots.txt 缺失时补一份（已存在就不动，留给用户自己改）
+    robots = os.path.join(ROOT, "robots.txt")
+    if not os.path.isfile(robots):
+        owner, repo = repo_info()
+        disallow = "/%s/admin/" % repo if repo else "/admin/"
+        write_text(robots, "User-agent: *\nAllow: /\nDisallow: %s\n\nSitemap: %ssitemap.xml\n"
+                   % (disallow, base))
+    return len(rows)
 
 
 # ---------------- 类型（分类）增删改查 ----------------
@@ -530,6 +576,10 @@ def main():
         except ValueError:
             pass
     srv = ThreadingHTTPServer((HOST, port), Handler)
+    try:
+        write_sitemap()
+    except Exception as e:
+        print("sitemap 生成失败：%s" % e)
     url = "http://%s:%d/" % (HOST, port)
     print("Yk'm 博客管理界面：%s" % url)
     print("仓库目录：%s" % ROOT)

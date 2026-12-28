@@ -506,7 +506,7 @@
 
   function openPost(file) {
     var p = state.byFile[file];
-    if (!p) { location.hash = '#/'; return; }
+    if (!p) { showNotFound(file); return; }
 
     document.title = p.title + " - " + CFG.siteTitle;
     var crumb = [
@@ -525,6 +525,19 @@
       '<div class="post-body">' + p.htm + '</div>' +
       '<a class="btn-back" href="#/">返回文章列表</a>';
 
+    $('#listView').hidden = true;
+    $('#postView').hidden = false;
+    window.scrollTo(0, 0);
+  }
+
+  function showNotFound(what) {
+    document.title = '页面不存在 - ' + CFG.siteTitle;
+    $('#postView').innerHTML =
+      '<div class="about-box notfound">' +
+      '<h1>页面不存在</h1>' +
+      '<p>没有找到「' + esc(what || '这个地址') + '」。可能是链接写错，或者文章改过名字。</p>' +
+      '<p>可以去 <a href="#/">首页</a> 看看，或者用右上角的搜索框找一下。</p>' +
+      '</div>';
     $('#listView').hidden = true;
     $('#postView').hidden = false;
     window.scrollTo(0, 0);
@@ -561,8 +574,9 @@
       state.view = 'post';
       openPost(h.replace(/^\/+/, ''));
     } else {
-      state.view = 'list'; state.cat = '';
-      showList();
+      // 认不出的地址：给个 404 视图，而不是静默跳回列表
+      state.view = '404';
+      showNotFound(h);
     }
     renderTabs();
   }
