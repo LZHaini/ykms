@@ -1,0 +1,408 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Yk'm 博客本地管理后台
+- 前端 ui.html 由本服务托管（仅监听 127.0.0.1）
+- 所有操作直接作用在本仓库工作区：读/写/删除文章，再 git commit + push
+- 同步后查询 GitHub Pages 构建状态，返回是否已上线
+
+用法：在本目录双击 ../启动管理界面.bat，或 python admin/server.py
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+import webbrowser
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+from urllib.parse import urlparse, parse_qs, unquote
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ADMIN = os.path.join(ROOT, "admin")
+POSTS = os.path.join(ROOT, "posts")
+PORT = 8787
+HOST = "127.0.0.1"
+
+CATEGORIES = ["首页", "学习资料", "收藏"]
+SKIP_DIRS = {".git", "admin", "node_modules", "__pycache__", ".github"}
+
+
+# ---------------- 基础工具 ----------------
+def run(cmd, timeout=180):
+    try:
+        p = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=timeout)
+        return p.returncode, (p.stdout or "").strip(), (p.stderr or "").strip()
+    except FileNotFoundError:
+        return 127, "", "找不到命令：%s" % cmd[0]
+    except subprocess.TimeoutExpired:
+        return 124, "", "命令超时：%s" % " ".join(cmd)
+
+
+def git(*args, **kw):
+    # -c core.quotePath=false：中文文件名在 git status 里按原样输出
+    return run(["git", "-c", "core.quotePath=false"] + list(args), **kw)
+
+
+def safe_path(rel):
+    """把相对路径限制在仓库内。"""
+    rel = (rel or "").replace("\\", "/").strip().lstrip("/")
+    full = os.path.abspath(os.path.join(ROOT, rel))
+    if not full.startswith(ROOT + os.sep) and full != ROOT:
+        raise ValueError("路径越界")
+    return full
+
+
+def read_text(path):
+    with open(path, "r", encoding="utf-8", errors="replace") as f:
+        return f.read()
+
+
+def write_text(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+
+
+# ---------------- 文章 front-matter ----------------
+FM_RE = re.compile(r"^---\n(.*?)\n---\n?", re.S)
+
+
+def parse_post(text):
+    """返回 (meta 有序字典, body)"""
+    meta = []
+    body = text
+    m = FM_RE.match(text)
+    if m:
+        body = text[m.end():]
+        for line in m.group(1).split("\n"):
+            mm = re.match(r"^([A-Za-z_]+)\s*[:：]\s*(.*)$", line)
+            if mm:
+                meta.append([mm.group(1), mm.group(2).strip()])
+    return meta, body
+
+
+def meta_get(meta, key, default=""):
+    for k, v in meta:
+        if k.lower() == key:
+            return v
+    return default
+
+
+def meta_set(meta, key, value):
+    for pair in meta:
+        if pair[0].lower() == key:
+            pair[1] = value
+            return meta
+    meta.append([key, value])
+    return meta
+
+
+def build_post(meta, body):
+    lines = ["%s: %s" % (k, v) for k, v in meta if k and v != ""]
+    return "---\n" + "\n".join(lines) + "\n---\n\n" + body.lstrip("\n")
+
+
+def list_posts():
+    out = []
+    if not os.path.isdir(POSTS):
+        return out
+    for name in sorted(os.listdir(POSTS)):
+        if not name.lower().endswith(".md"):
+            continue
+        p = os.path.join(POSTS, name)
+        try:
+            meta, body = parse_post(read_text(p))
+        except Exception:
+            meta, body = [], ""
+        out.append({
+            "file": "posts/" + name,
+            "name": name,
+            "title": meta_get(meta, "title") or name[:-3],
+            "category": meta_get(meta, "category") or "首页",
+            "date": meta_get(meta, "date"),
+            "size": os.path.getsize(p),
+            "mtime": int(os.path.getmtime(p)),
+            "words": len(re.sub(r"\s", "", body)),
+        })
+    out.sort(key=lambda x: (x["date"], x["name"]), reverse=True)
+    return out
+
+
+def reindex():
+    """按当前 posts/*.md 重写 posts/index.json"""
+    files = sorted([n for n in os.listdir(POSTS) if n.lower().endswith(".md")])
+    data = {
+        "updated": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        "posts": files,
+    }
+    write_text(os.path.join(POSTS, "index.json"),
+               json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+    return files
+
+
+def slugify(title):
+    s = re.sub(r"[^\w\u4e00-\u9fa5\- ]+", "", title).strip().replace(" ", "-")
+    return s[:40] or "post"
+
+
+# ---------------- 仓库信息 ----------------
+def repo_info():
+    code, out, _ = git("remote", "get-url", "origin")
+    if code == 0 and out:
+        m = re.search(r"github\.com[:/]([^/]+)/([^/.]+?)(?:\.git)?$", out.strip())
+        if m:
+            return m.group(1), m.group(2)
+    return None, None
+
+
+def pages_status(owner, repo):
+    if not owner:
+        return {"status": "unknown", "url": ""}
+    code, out, err = run(["gh", "api", "repos/%s/%s/pages" % (owner, repo),
+                          "--jq", '.status + "|" + .html_url'], timeout=30)
+    if code != 0:
+        return {"status": "unknown", "url": "", "error": (err or "")[:200]}
+    status, _, url = out.partition("|")
+    code, out2, _ = run(["gh", "api", "repos/%s/%s/pages/builds/latest" % (owner, repo),
+                         "--jq", ".status + \"|\" + (.commit // \"\")"], timeout=30)
+    build = out2.split("|")[0] if code == 0 else ""
+    return {"status": status or build or "unknown", "build": build, "url": url}
+
+
+def tree():
+    """项目结构：文章 / 资源 / 其他"""
+    posts, assets, others = [], [], []
+    for base, dirs, files in os.walk(ROOT):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+        relbase = os.path.relpath(base, ROOT).replace("\\", "/")
+        for name in sorted(files):
+            rel = (relbase + "/" + name) if relbase != "." else name
+            if rel.startswith("posts/"):
+                continue
+            item = {"path": rel, "name": name, "size": os.path.getsize(os.path.join(base, name))}
+            (assets if rel.startswith("assets/") else others).append(item)
+    assets.sort(key=lambda x: x["path"])
+    others.sort(key=lambda x: x["path"])
+    return {"posts": list_posts(), "assets": assets, "others": others}
+
+
+def git_state():
+    code, out, _ = git("status", "--porcelain")
+    changes = [l for l in out.split("\n") if l.strip()] if code == 0 else []
+    code2, log, _ = git("log", "-1", "--pretty=%h %s")
+    code3, branch, _ = git("rev-parse", "--abbrev-ref", "HEAD")
+    return {
+        "changes": changes,
+        "lastCommit": log if code2 == 0 else "",
+        "branch": branch if code3 == 0 else "main",
+        "dirty": len(changes) > 0,
+    }
+
+
+# ---------------- 请求处理 ----------------
+class Handler(SimpleHTTPRequestHandler):
+    server_version = "YkmsAdmin/1.0"
+
+    def log_message(self, fmt, *args):
+        sys.stderr.write("[admin] " + fmt % args + "\n")
+
+    # ---- 静态 ----
+    def do_GET(self):
+        parsed = urlparse(self.path)
+        path = parsed.path
+        if path.startswith("/api/"):
+            return self.api_get(path, parse_qs(parsed.query))
+        if path in ("/", "/index.html"):
+            return self.send_file(os.path.join(ADMIN, "ui.html"), "text/html; charset=utf-8")
+        name = path.lstrip("/")
+        full = os.path.abspath(os.path.join(ADMIN, name))
+        if full.startswith(ADMIN + os.sep) and os.path.isfile(full):
+            ctype = "text/css" if full.endswith(".css") else \
+                    "application/javascript" if full.endswith(".js") else "application/octet-stream"
+            if full.endswith(".css"):
+                ctype = "text/css; charset=utf-8"
+            elif full.endswith(".js"):
+                ctype = "application/javascript; charset=utf-8"
+            return self.send_file(full, ctype)
+        self.send_error(404, "not found")
+
+    def do_POST(self):
+        if not self.path.startswith("/api/"):
+            return self.send_error(404, "not found")
+        length = int(self.headers.get("Content-Length") or 0)
+        raw = self.rfile.read(length) if length else b"{}"
+        try:
+            data = json.loads(raw.decode("utf-8") or "{}")
+        except Exception:
+            data = {}
+        try:
+            return self.api_post(urlparse(self.path).path, data)
+        except Exception as e:
+            return self.send_json({"ok": False, "error": str(e)}, 500)
+
+    # ---- 工具 ----
+    def send_file(self, full, ctype):
+        try:
+            with open(full, "rb") as f:
+                body = f.read()
+        except OSError:
+            return self.send_error(404, "not found")
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def send_json(self, obj, code=200):
+        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    # ---- API: GET ----
+    def api_get(self, path, qs):
+        if path == "/api/state":
+            owner, repo = repo_info()
+            return self.send_json({
+                "ok": True,
+                "root": ROOT,
+                "owner": owner,
+                "repo": repo,
+                "categories": CATEGORIES,
+                "git": git_state(),
+                "pages": pages_status(owner, repo),
+                "tree": tree(),
+            })
+        if path == "/api/file":
+            rel = (qs.get("path") or [""])[0]
+            try:
+                full = safe_path(rel)
+            except ValueError as e:
+                return self.send_json({"ok": False, "error": str(e)}, 400)
+            if not os.path.isfile(full):
+                return self.send_json({"ok": False, "error": "文件不存在"}, 404)
+            if full.lower().endswith((".jpg", ".jpeg", ".png", ".gif", ".webp", ".ico", ".exe", ".zip")):
+                return self.send_json({"ok": True, "path": rel, "binary": True,
+                                       "size": os.path.getsize(full)})
+            return self.send_json({"ok": True, "path": rel, "content": read_text(full)})
+        if path == "/api/pages":
+            owner, repo = repo_info()
+            return self.send_json({"ok": True, "pages": pages_status(owner, repo)})
+        return self.send_json({"ok": False, "error": "未知接口"}, 404)
+
+    # ---- API: POST ----
+    def api_post(self, path, data):
+        if path == "/api/save":
+            rel = data.get("path") or ""
+            full = safe_path(rel)
+            write_text(full, data.get("content") or "")
+            extra = {}
+            if rel.startswith("posts/") and rel.lower().endswith(".md"):
+                extra["index"] = reindex()
+            return self.send_json({"ok": True, "path": rel, **extra})
+
+        if path == "/api/new":
+            title = (data.get("title") or "").strip()
+            if not title:
+                return self.send_json({"ok": False, "error": "标题不能为空"}, 400)
+            category = (data.get("category") or "首页").strip()
+            date = (data.get("date") or time.strftime("%Y-%m-%d %H:%M:%S")).strip()
+            fname = data.get("file") or (re.sub(r"[^\d]", "", date)[:8] or time.strftime("%Y%m%d"))
+            fname = "%s-%s.md" % (fname, slugify(title))
+            rel = "posts/" + fname
+            full = safe_path(rel)
+            if os.path.exists(full):
+                return self.send_json({"ok": False, "error": "同名文章已存在：" + rel}, 409)
+            meta = [["title", title], ["date", date], ["category", category], ["tags", "[]"]]
+            write_text(full, build_post(meta, data.get("content") or "开始写正文…\n"))
+            index = reindex()
+            return self.send_json({"ok": True, "path": rel, "index": index})
+
+        if path == "/api/delete":
+            rel = data.get("path") or ""
+            full = safe_path(rel)
+            if not os.path.isfile(full):
+                return self.send_json({"ok": False, "error": "文件不存在"}, 404)
+            os.remove(full)
+            extra = {}
+            if rel.startswith("posts/") and rel.lower().endswith(".md"):
+                extra["index"] = reindex()
+            return self.send_json({"ok": True, "deleted": rel, **extra})
+
+        if path == "/api/rename":
+            old = safe_path(data.get("from") or "")
+            new_rel = data.get("to") or ""
+            new = safe_path(new_rel)
+            if not os.path.isfile(old):
+                return self.send_json({"ok": False, "error": "源文件不存在"}, 404)
+            if os.path.exists(new):
+                return self.send_json({"ok": False, "error": "目标已存在"}, 409)
+            os.makedirs(os.path.dirname(new), exist_ok=True)
+            os.replace(old, new)
+            extra = {}
+            if new_rel.startswith("posts/") and new_rel.lower().endswith(".md"):
+                extra["index"] = reindex()
+            return self.send_json({"ok": True, "path": new_rel, **extra})
+
+        if path == "/api/sync":
+            steps = []
+            code, out, err = git("add", "-A")
+            steps.append(("git add", code, out or err))
+            state = git_state()
+            if not state["changes"]:
+                return self.send_json({"ok": True, "noop": True,
+                                       "message": "没有需要提交的改动",
+                                       "steps": steps, "git": state})
+            msg = (data.get("message") or "").strip() or "update: 通过管理界面发布"
+            code, out, err = git("commit", "-m", msg)
+            steps.append(("git commit", code, out or err))
+            if code != 0:
+                return self.send_json({"ok": False, "error": out + err, "steps": steps})
+            code, out, err = git("push", timeout=300)
+            steps.append(("git push", code, out or err))
+            if code != 0:
+                # 常见的传输重置，重试一次
+                time.sleep(2)
+                code, out, err = git("push", timeout=300)
+                steps.append(("git push (retry)", code, out or err))
+            owner, repo = repo_info()
+            result = {
+                "ok": code == 0,
+                "error": "" if code == 0 else (out + err),
+                "steps": steps,
+                "git": git_state(),
+                "pages": pages_status(owner, repo) if code == 0 else {},
+            }
+            return self.send_json(result)
+
+        return self.send_json({"ok": False, "error": "未知接口"}, 404)
+
+
+def main():
+    port = PORT
+    if len(sys.argv) > 1:
+        try:
+            port = int(sys.argv[1])
+        except ValueError:
+            pass
+    srv = ThreadingHTTPServer((HOST, port), Handler)
+    url = "http://%s:%d/" % (HOST, port)
+    print("Yk'm 博客管理界面：%s" % url)
+    print("仓库目录：%s" % ROOT)
+    print("按 Ctrl+C 结束")
+    threading.Timer(0.8, lambda: webbrowser.open(url)).start()
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        print("\n已停止")
+
+
+if __name__ == "__main__":
+    main()

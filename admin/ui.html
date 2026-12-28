@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Yk'm 博客 · 本地管理</title>
+<link rel="stylesheet" href="ui.css">
+</head>
+<body>
+<div class="app">
+  <header class="bar">
+    <span class="logo">Yk'm 博客<span class="sub">本地管理</span></span>
+    <span class="repo" id="repo">…</span>
+    <span class="badge" id="pages" data-s="idle">构建状态 · 未知</span>
+    <a class="site-link" id="openSite" target="_blank" rel="noopener">打开网站 ↗</a>
+  </header>
+
+  <div class="body">
+    <aside class="side">
+      <div class="side-head">
+        <strong>项目结构</strong>
+        <button id="btnNew" class="btn primary sm">＋ 新建</button>
+      </div>
+      <div class="tree" id="tree"></div>
+    </aside>
+
+    <main class="main">
+      <div class="toolbar">
+        <label class="field"><span>类型</span><select id="fCat"></select></label>
+        <label class="field grow"><span>标题</span><input id="fTitle" placeholder="文章标题"></label>
+        <label class="field"><span>日期</span><input id="fDate" placeholder="2026-12-29 10:30:00"></label>
+        <span class="spacer"></span>
+        <button id="btnPreview" class="btn">预览</button>
+        <button id="btnSave" class="btn primary" disabled>保存</button>
+        <button id="btnDelete" class="btn danger" disabled>删除</button>
+      </div>
+      <div class="pathbar"><code id="fPath">未选择文件</code><span class="dirty" id="dirty" hidden>未保存</span></div>
+      <div class="editor">
+        <textarea id="md" spellcheck="false" placeholder="从左侧选择一篇文章，或点「＋ 新建」"></textarea>
+        <div class="preview" id="preview" hidden></div>
+      </div>
+    </main>
+  </div>
+
+  <footer class="foot">
+    <span class="changes" id="changes">正在读取仓库状态…</span>
+    <input id="msg" placeholder="提交说明（留空自动生成）">
+    <button id="btnSync" class="btn primary">同步到 GitHub</button>
+    <span class="log" id="log"></span>
+  </footer>
+</div>
+
+<div class="mask" id="mask" hidden>
+  <div class="dialog">
+    <h3>新建文章</h3>
+    <label class="field"><span>标题</span><input id="nTitle" placeholder="例如：Go 的接口设计"></label>
+    <label class="field"><span>类型</span><select id="nCat"></select></label>
+    <label class="field"><span>日期</span><input id="nDate"></label>
+    <div class="dialog-foot">
+      <button class="btn" id="nCancel">取消</button>
+      <button class="btn primary" id="nOk">创建</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="ui.js"></script>
+</body>
+</html>
