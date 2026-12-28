@@ -32,9 +32,15 @@ function toast(text, isErr) {
 }
 
 async function api(path, opts) {
-  const res = await fetch(path, opts);
+  let res;
+  try {
+    res = await fetch(path, opts);
+  } catch (e) {
+    // 面板服务被关掉/重启时 fetch 会直接抛，不能让按钮卡在「同步中…」
+    return { ok: false, offline: true, error: '连不上本地管理服务（面板可能已关闭或重启）：' + String((e && e.message) || e) };
+  }
   let data = {};
-  try { data = await res.json(); } catch (e) { data = { ok: false, error: '响应解析失败' }; }
+  try { data = await res.json(); } catch (e) { data = { ok: false, error: '响应解析失败（服务可能不是管理面板，检查 8787 端口是否被别的程序占用）' }; }
   if (!res.ok && data.ok !== false) data = { ok: false, error: 'HTTP ' + res.status };
   return data;
 }
@@ -426,12 +432,13 @@ function hideSyncError() {
   els.errHint.textContent = '';
 }
 
-async function showSyncError(raw, hint) {
+async function showSyncError(raw, hint, offline) {
   if (!els.errHint) return;
   const parts = ['同步失败：' + String(raw || '').slice(0, 400)];
   if (hint) parts.push('', hint);
   els.errHint.hidden = false;
   els.errHint.textContent = parts.join('\n');
+  if (offline) return;   // 面板自己都没响应，没必要再做网络自检
   const net = await api('/api/netcheck').catch(() => ({}));
   const bad = ['github.com', 'api.github.com'].filter((h) => net[h] && net[h].ok === false);
   if (bad.length) {
@@ -469,9 +476,12 @@ async function syncToGithub() {
   if (!r.ok) {
     const step = (r.steps || []).slice(-1)[0] || [];
     const raw = String(step[2] || r.error || '').replace(/\s+/g, ' ').trim();
-    els.log.textContent = '失败：' + raw.slice(0, 140);
+    els.log.textContent = '失败：' + (r.offline ? '连不上本地管理服务' : raw.slice(0, 140));
     finishSync();
-    showSyncError(raw, r.hint || '');
+    const hint = r.offline
+      ? '面板服务没有响应（多半是它被关掉或还在重启）。双击仓库目录里的「启动管理界面.bat」重新启动，再刷新 http://127.0.0.1:8787/ 重试。本地文件和已提交的内容都没受影响。'
+      : (r.hint || '');
+    showSyncError(raw, hint, r.offline);
     toast('同步失败，原因见底部', true);
     await loadState(true);
     return;
