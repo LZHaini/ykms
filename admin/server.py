@@ -161,7 +161,7 @@ def slugify(title):
 
 
 # ---------------- SEO 附属文件：sitemap.xml / robots.txt / p/<文章>/index.html ----------------
-ASSET_VER = "20261228z4"
+ASSET_VER = "20261228z6"
 PAGES_DIR = "p"
 COVER_API = "https://api.elaina.cat/random/"   # 文章页封面随机图（与 assets/app.js 的 CFG.coverApi 保持一致）
 
@@ -393,6 +393,9 @@ PAGE_TPL = """<!doctype html>
 <meta property="og:title" content="{title}">
 <meta property="og:description" content="{desc}">
 <meta name="twitter:card" content="summary">
+<meta property="article:section" content="{cat_esc}">
+<meta property="article:published_time" content="{iso}">
+<script type="application/ld+json">{ldjson}</script>
 <link rel="stylesheet" href="../../assets/style.css?v={ver}">
 <script>(function(){{try{{if(localStorage.getItem('ykms.theme')==='dark'){{document.documentElement.setAttribute('data-theme','dark');}}}}catch(e){{}}}})();</script>
 </head>
@@ -429,7 +432,7 @@ PAGE_TPL = """<!doctype html>
   <article id="postView">
     <div class="post-wrap">
       <div class="post-main">
-        <figure class="post-cover"><img class="cover" data-file="{slug}" src="{cover}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></figure>
+        <figure class="post-cover"><img class="cover" data-file="{slug}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></figure>
         <div class="post-head">
           <p class="post-kicker"><a class="post-cat" href="../../#/c/{catq}">{cat}</a></p>
           <h1>{title}</h1>
@@ -508,10 +511,30 @@ def write_pages():
             when = re.sub(r"^(\d{4}/\d{2}/\d{2} \d{2}:\d{2}):\d{2}$", r"\1", when)
         minutes = max(1, round(p.get("words", 0) / 400.0))
         cat = (p.get("category") or "文章").strip() or "文章"
+        # 结构化数据（schema.org）：让搜索引擎把每篇当成一篇规范的博客文章
+        mm = re.match(r"(\d{4})/(\d{2})/(\d{2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?", when or "")
+        iso = ("%s-%s-%sT%02d:%02d:%02d+08:00" % (
+            mm.group(1), mm.group(2), mm.group(3),
+            int(mm.group(4) or 0), int(mm.group(5) or 0), int(mm.group(6) or 0))) if mm else ""
+        ldjson = json.dumps({
+            "@context": "https://schema.org",
+            "@type": "BlogPosting",
+            "headline": title,
+            "description": desc,
+            "inLanguage": "zh-CN",
+            "articleSection": cat,
+            "url": page_url(p),
+            "mainEntityOfPage": {"@type": "WebPage", "@id": page_url(p)},
+            "datePublished": iso,
+            "dateModified": iso,
+            "author": {"@type": "Person", "name": "Yk'm"},
+            "publisher": {"@type": "Organization", "name": "Yk'm"},
+        }, ensure_ascii=False)
         text = PAGE_TPL.format(
             title=html_esc(title), desc=html_esc(desc), url=page_url(p),
             when=html_esc(when or "未标注时间"), minutes=minutes,
-            cat=html_esc(cat), catq=quote(cat),
+            cat=html_esc(cat), catq=quote(cat), cat_esc=html_esc(cat), iso=iso or "",
+            ldjson=ldjson,
             body=md_to_html(body), ver=ASSET_VER,
             # 每篇静态页给 cover 带上自己的 key，免得同 URL 被 CDN/浏览器缓存成同一张图
             cover=COVER_API + ("&" if "?" in COVER_API else "?") + "k=" + post_slug(p),

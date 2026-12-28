@@ -99,12 +99,9 @@
       '当你想要某种东西时，整个宇宙会合力助你实现愿望。 —— 保罗·柯艾略'
     ],
     about: "这里是 Yk'm 的个人博客，用来存放学习资料、收藏与随手记下的想法。\n\n- 内容用 Markdown 写作，改完 push 即生效\n- 站点托管在 GitHub Pages\n- 源码仓库：[LZHaini/ykms](https://github.com/LZHaini/ykms)",
-    footerLinks: [
-      { label: '友情链接1', url: '#' },
-      { label: '友情链接2', url: '#' }
-    ],
-    copyright: "© 2025 Yk'm 保留所有权利",
-    icp: '备案号：待填写',
+    footerLinks: [],       // 页脚友情链接：[{ label:'名字', url:'https://…' }]；空数组 = 不显示这一行
+    copyright: '',         // 留空 = 自动显示「© 2025–今年 Yk'm 保留所有权利」
+    icp: '',               // 留空 = 不显示备案行；有备案号再填
     owner: '',            // 留空：自动从 xxx.github.io 推断
     repo: '',             // 留空：同上
     branch: 'main',
@@ -151,7 +148,23 @@
     var a = [];
     if (CFG.coverApi) a.push(CFG.coverApi);
     (CFG.coverApiFalls || []).forEach(function (u) { if (u) a.push(u); });
-    return a;
+    // 上次所有图源都挂了：6 小时内不再发请求，直接用本地渐变，省掉每张图 8 秒的等待
+    return coverBlocked() ? [] : a;
+  }
+
+  var COVER_BLOCK_KEY = 'ykms.coverBlock', COVER_BLOCK_MS = 6 * 3600 * 1000;
+  function coverBlocked() {
+    try { return Date.now() < (parseInt(localStorage.getItem(COVER_BLOCK_KEY) || '0', 10) || 0); } catch (e) { return false; }
+  }
+  function coverBlock() {
+    try { localStorage.setItem(COVER_BLOCK_KEY, String(Date.now() + COVER_BLOCK_MS)); } catch (e) {}
+  }
+  function coverUnblock() {
+    try { localStorage.removeItem(COVER_BLOCK_KEY); } catch (e) {}
+  }
+  // 图源可用时才写 src（不可用时连请求都不发，直接本地占位）
+  function coverSrcAttr(file) {
+    return coverSources().length ? ' src="' + coverUrl(file) + '"' : '';
   }
 
   /* 封面图统一兜底：加载慢就超时重试一次；彻底失败就把图片收掉，
@@ -176,6 +189,13 @@
     Array.prototype.forEach.call(imgs, function (img) {
       var box = img.parentNode, done = false, timer = null;
 
+      // 图源整体不可用（连续失败被记住）：不发请求，直接上渐变
+      if (!coverSources().length) {
+        if (img.getAttribute('src')) img.removeAttribute('src');
+        coverFallback(box, img);
+        return;
+      }
+
       function stop() {
         done = true;
         clearTimeout(timer);
@@ -187,6 +207,8 @@
         var tried = parseInt(img.getAttribute('data-try') || '0', 10);
         if (tried >= srcs.length) {        // 所有图源都不行 → 用渐变 + 首字兜底
           stop();
+          img.removeAttribute('src');
+          coverBlock();                     // 记住这次失败，之后一段时间不再空等
           coverFallback(box, img);
           return;
         }
@@ -197,10 +219,14 @@
       }
 
       img.addEventListener('load', function () {
-        if (img.naturalWidth > 0) stop(); else retry();
+        if (img.naturalWidth > 0) { stop(); coverUnblock(); } else retry();
       });
       img.addEventListener('error', retry);
 
+      if (!img.getAttribute('src')) {     // 静态页只在 JS 里挂图（图源不可用时就不发请求）
+        img.setAttribute('data-try', '1');
+        img.src = coverUrlFrom(coverSources()[0], img.getAttribute('data-file') || '');
+      }
       if (img.complete && img.naturalWidth > 0) stop();
       else if (img.complete) retry();
       else timer = setTimeout(retry, COVER_TIMEOUT);
@@ -660,8 +686,8 @@
 
   function cardHtml(p, q) {
     var thumb = (CFG.cardThumb && CFG.coverApi)
-      ? '<span class="card-thumb"><img class="cover" data-file="' + esc(p.file) + '" src="' + coverUrl(p.file) +
-        '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>'
+      ? '<span class="card-thumb"><img class="cover" data-file="' + esc(p.file) + '"' + coverSrcAttr(p.file) +
+        ' alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>'
       : '';
     return '<li class="card-line">' +
       '<a class="post-card' + (thumb ? ' has-thumb' : '') + '" href="#/' + encodeURIComponent(p.file) + '">' +
@@ -815,10 +841,20 @@
     if (!items.length) { if (aside) aside.hidden = true; return; }
     if (aside) aside.hidden = false;
     if (!nav.children.length) {
-      nav.innerHTML = '<p class="toc-title">本文目录</p><ul>' + items.map(function (it) {
+      nav.innerHTML = '<button class="toc-toggle" type="button" aria-expanded="false">' +
+        '<span class="toc-toggle-t">本文目录</span><span class="toc-caret">▾</span></button>' +
+        '<p class="toc-title">本文目录</p><ul>' + items.map(function (it) {
         return '<li' + (it.lv === 3 ? ' class="lv3"' : '') + '><a href="#' + it.id + '">' +
           esc(it.text) + '</a></li>';
       }).join('') + '</ul>';
+    }
+    var tg = nav.querySelector('.toc-toggle');
+    if (tg && aside && !tg.__bound) {
+      tg.__bound = 1;
+      tg.addEventListener('click', function () {
+        var open = aside.classList.toggle('open');
+        tg.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
     }
 
     var links = {};
@@ -830,7 +866,7 @@
         if (!t) return;
         e.preventDefault();
         window.scrollTo(0, t.getBoundingClientRect().top + window.pageYOffset - 78);
-        history.replaceState(null, '', '#' + id);
+        // 不写地址栏：hash 路由下写进去的锚点刷新后会变成「页面不存在」
         setTimeout(paint, 80);
       });
     });
@@ -877,30 +913,25 @@
     if (!p) { showNotFound(file); return; }
 
     document.title = p.title + " - " + CFG.siteTitle;
-    var crumb = [
-      '<a href="#/">首页</a>',
-      '<span class="bar">|</span>',
-      '<span>' + esc(fmtDate(p.date) || '未标注时间') + '</span>',
-      '<span class="bar">|</span>',
-      '<span>阅读 ' + p.minutes + ' 分钟</span>'
-    ].join('');
+    // 记住列表的位置，返回列表时回到原来那一页、原来那个滚动高度（要在算返回地址之前）
+    if ($('#listView') && !$('#listView').hidden) {
+      listMem = { cat: state.cat, page: state.page, y: window.pageYOffset || 0, q: state.q.trim() };
+    }
     var catName = p.category || '文章';
+    try { localStorage.setItem('ykms.last', p.file); } catch (e) {}
+    // 从某个分类点进来的，返回就回那个分类；直接从首页进来的，回首页
+    var backHref = (listMem && listMem.cat) ? '#/c/' + encodeURIComponent(listMem.cat) : '#/';
     var headMeta =
       '<div class="post-meta-row">' +
       '<span class="pm-date">' + esc(fmtDate(p.date) || '未标注时间') + '</span>' +
       '<span class="pm-sep">·</span>' +
       '<span class="pm-time">阅读 ' + p.minutes + ' 分钟</span>' +
       '<span class="pm-sep">·</span>' +
-      '<a class="pm-home" href="#/">返回列表</a>' +
+      '<a class="pm-home" href="' + backHref + '">返回列表</a>' +
       '<button class="fav-btn post-fav' + (favHas(p.file) ? ' on' : '') + '" type="button"' +
       ' data-fav="' + esc(p.file) + '" aria-pressed="' + (favHas(p.file) ? 'true' : 'false') + '">' +
       (favHas(p.file) ? '★ 已收藏' : '☆ 收藏') + '</button>' +
       '</div>';
-
-    // 记住列表的位置，返回列表时回到原来那一页、原来那个滚动高度
-    if ($('#listView') && !$('#listView').hidden) {
-      listMem = { cat: state.cat, page: state.page, y: window.pageYOffset || 0, q: state.q.trim() };
-    }
 
     var idx = -1, i;
     for (i = 0; i < state.posts.length; i++) {
@@ -921,8 +952,8 @@
     $('#postView').innerHTML =
       '<div class="post-wrap">' +
       '<div class="post-main">' +
-      '<figure class="post-cover"><img class="cover" data-file="' + esc(p.file) + '" src="' + coverUrl(p.file) +
-      '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></figure>' +
+      '<figure class="post-cover"><img class="cover" data-file="' + esc(p.file) + '"' + coverSrcAttr(p.file) +
+      ' alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></figure>' +
       '<div class="post-head">' +
       '<p class="post-kicker"><a class="post-cat" href="#/c/' + encodeURIComponent(catName) + '">' +
       esc(catName) + '</a></p>' +
@@ -931,7 +962,7 @@
       '</div>' +
       '<div class="post-body">' + p.htm + '</div>' +
       postnav +
-      '<a class="btn-back" href="#/">返回文章列表</a>' +
+      '<a class="btn-back" href="' + backHref + '">返回文章列表</a>' +
       '</div>' +
       '<aside class="post-aside" id="postAside"><nav class="toc" id="toc"></nav></aside>' +
       '</div>';
@@ -986,6 +1017,31 @@
 
   function route() {
     var h = decodeURIComponent(location.hash.replace(/^#/, ''));
+    // 老链接里遗留的纯锚点（#2-token-xxx）：不该当成路径去 404
+    var bareAnchor = h && h.charAt(0) !== '/';
+    if (bareAnchor) {
+      var el = document.getElementById(h);
+      if (el) {                            // 有这个锚点：滚过去（静态页正文已在，SPA 列表页也通用）
+        window.scrollTo(0, el.getBoundingClientRect().top + window.pageYOffset - 78);
+        return;
+      }
+      if (window.__POST__) return;         // 静态页：锚点对不上就忽略，别把正文换成 404
+      if (!window.__POST__) {
+        var last = '';
+        try { last = localStorage.getItem('ykms.last') || ''; } catch (e) {}
+        if (last && state.byFile[last]) {   // SPA：先回到上次读的那篇，再定位
+          state.view = 'post';
+          openPost(last);
+          renderTabs();
+          if (el) window.scrollTo(0, el.getBoundingClientRect().top + window.pageYOffset - 78);
+          return;
+        }
+        state.view = 'list'; state.cat = '';
+        showList();
+        renderTabs();
+        return;
+      }
+    }
     // 静态文章页已经预渲染了正文：首屏不要被列表覆盖；点「首页」之后再照常走路由
     if (window.__POST__ && !staticPost && (!h || h === '/')) {
       staticPost = true;
@@ -1047,6 +1103,31 @@
     }).catch(function () { /* 没有这个文件不影响阅读 */ });
   }
 
+  /* ---------------- 正文本地缓存：回访先把上次的内容画出来，再后台校验 ------------- */
+  var CACHE_KEY = 'ykms.posts.v1', CACHE_MAX = 30, CACHE_BYTES = 2500000;
+  function cacheSave(files, posts) {
+    try {
+      var slim = posts.slice(0, CACHE_MAX).map(function (p) { return { f: p.file, r: p.raw }; });
+      var js = JSON.stringify({ t: Date.now(), files: files, posts: slim });
+      if (js.length > CACHE_BYTES) return;
+      localStorage.setItem(CACHE_KEY, js);
+    } catch (e) { /* 隐私模式 / 配额满：不影响正常阅读 */ }
+  }
+  function cacheLoad() {
+    try {
+      var o = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
+      if (!o || !Array.isArray(o.files) || !Array.isArray(o.posts) || !o.posts.length) return null;
+      var posts = o.posts
+        .filter(function (x) { return x && x.f && typeof x.r === 'string'; })
+        .map(function (x) { return parsePost(x.f, x.r); });
+      if (!posts.length) return null;
+      posts.sort(function (a, b) {
+        return String(b.date).localeCompare(String(a.date)) || b.file.localeCompare(a.file);
+      });
+      return { files: o.files, posts: posts };
+    } catch (e) { return null; }
+  }
+
   function load() {
     if (state.loading) return;
     state.loading = true;
@@ -1054,6 +1135,20 @@
 
     var isDemo = /(?:^|[?&])demo=1/.test(location.search);
     if (isDemo) return loadDemo();
+
+    var cached = cacheLoad();     // 有缓存：先出内容（首屏几乎瞬时），再去校验有没有更新
+    if (cached) {
+      state.source = 'cache';
+      state.stamp = JSON.stringify(cached.files);
+      state.posts = cached.posts;
+      state.files = cached.files;
+      state.byFile = {};
+      cached.posts.forEach(function (p) { state.byFile[p.file] = p; });
+      state.loading = false;
+      setSync('busy');
+      route();
+      state.loading = true;
+    }
 
     var ready = fetchCategories().then(function () {
       return fetchManifestFiles().then(function (files) {
@@ -1068,15 +1163,19 @@
     });
 
     ready.then(function (files) {
-      state.stamp = JSON.stringify(files);
+      var stamp = JSON.stringify(files);
       return fetchAll(files).then(function (posts) {
+        cacheSave(files, posts);
+        var changed = stamp !== state.stamp;
+        state.stamp = stamp;
         state.posts = posts;
         state.files = files;
         state.byFile = {};
         posts.forEach(function (p) { state.byFile[p.file] = p; });
+        state.source = state.source === 'cache' ? 'cache' : state.source;
         state.loading = false;
         setSync('ok');
-        route();
+        if (changed) route();      // 内容真的变了才重画，避免回访时闪一下、丢掉滚动位置
         if (!posts.length && files.length) {
           $('#loadErr').hidden = false;
           $('#loadErr').innerHTML = '清单里有 ' + files.length +
@@ -1087,10 +1186,12 @@
     }).catch(function (e) {
       state.loading = false;
       setSync('err');
-      $('#loadErr').hidden = false;
-      $('#loadErr').innerHTML =
-        '读不到文章列表。<br>请确认仓库里有 <code>' + esc(CFG.dir) + '/index.json</code>' +
-        '，并确认 Pages 已部署到该仓库。';
+      if (!state.posts.length) {      // 有本地缓存就先照常读，不弹出「读不到文章列表」
+        $('#loadErr').hidden = false;
+        $('#loadErr').innerHTML =
+          '读不到文章列表。<br>请确认仓库里有 <code>' + esc(CFG.dir) + '/index.json</code>' +
+          '，并确认 Pages 已部署到该仓库。';
+      }
       console.error(e);
     });
   }
@@ -1242,12 +1343,19 @@
     }
     $('#tagline').textContent = '';
     renderQuote();
-    $('#copyright').textContent = CFG.copyright;
-    $('#icp').textContent = CFG.icp;
-    $('#footLinks').innerHTML = CFG.footerLinks.map(function (l) {
-      return '<a href="' + safeUrl(l.url) + '"' + (/^https?:/i.test(l.url) ? ' target="_blank" rel="noopener"' : '') + '>' +
-        esc(l.label) + '</a>';
-    }).join('');
+    $('#copyright').textContent = CFG.copyright ||
+      ('© 2025' + (new Date().getFullYear() > 2025 ? '–' + new Date().getFullYear() : '') + " Yk'm 保留所有权利");
+    var icpEl = $('#icp');
+    if (icpEl) { icpEl.textContent = CFG.icp || ''; icpEl.hidden = !CFG.icp; }
+    var fl = $('#footLinks');
+    if (fl) {
+      var links = CFG.footerLinks || [];
+      fl.innerHTML = links.map(function (l) {
+        return '<a href="' + safeUrl(l.url) + '"' + (/^https?:/i.test(l.url) ? ' target="_blank" rel="noopener"' : '') + '>' +
+          esc(l.label) + '</a>';
+      }).join('');
+      fl.hidden = !links.length;
+    }
 
     var qTimer = 0;
     $('#q').addEventListener('input', function (e) {

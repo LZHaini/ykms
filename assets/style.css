@@ -729,9 +729,14 @@ mark{
 .toc a.active{ color: var(--accent); border-left-color: var(--accent); }
 .toc li.lv3 a{ padding-left: 22px; font-size: 12.2px; color: #868c94; }
 .toc li.lv3 a.active{ color: var(--accent); }
+/* 目录折叠按钮：只在窄屏出现（桌面有右侧栏，不需要） */
+.toc-toggle{ display: none; }
 @media (max-width: 1000px){
-  .post-wrap{ display: block; }
+  /* 窄屏没有右侧栏：目录挪到正文之前（否则会掉到文章最末尾，等于没有） */
+  .post-wrap{ display: flex; flex-direction: column; gap: 0; }
   .post-aside{
+    order: 0;
+    flex: 0 0 auto;
     position: static;
     max-height: none;
     margin: 0 0 16px;
@@ -739,10 +744,34 @@ mark{
     background: rgba(0,0,0,.022);
     border-radius: 6px;
   }
+  .post-main{ order: 1; }
+  /* ≤1024 那条 flex-basis:168px 在竖排下会变成高度，这里压回去 */
+  .post-wrap .post-aside{ flex: 0 0 auto; }
   .toc ul{ border-left: 0; }
   .toc a{ padding: 3px 0 3px 2px; border-left: 0; }
   .toc a.active{ font-weight: 500; }
   .toc li.lv3 a{ padding-left: 14px; }
+  /* 窄屏目录折成一行「本文目录」，点开才展开，避免正文被推得很低 */
+  .toc-toggle{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 2px 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-size: 12.5px;
+    letter-spacing: .04em;
+    color: var(--ink-2);
+    cursor: pointer;
+  }
+  .toc-caret{ transition: transform .18s; color: var(--ink-3); }
+  .post-aside.open .toc-caret{ transform: rotate(180deg); }
+  .toc .toc-title{ display: none; }
+  .post-aside:not(.open) .toc ul{ display: none; }
+  .post-aside:not(.open){ padding-bottom: 8px; }
+  .post-aside.open .toc ul{ margin-top: 6px; }
 }
 
 /* 关于页 */
