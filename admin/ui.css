@@ -90,6 +90,30 @@ body{
   font-size: 13px;
 }
 .tree{ overflow: auto; padding: 8px 0 16px; flex: 1 1 auto; }
+
+/* 类型管理 */
+.cats{ flex: none; border-top: 1px solid var(--line); max-height: 42%; display: flex; flex-direction: column; }
+.cats .side-head{ padding: 9px 14px; border-bottom: 1px solid var(--line); }
+.cats .side-head strong{ font-size: 12.5px; font-weight: 600; color: var(--ink); }
+.cats .side-head #catNum{ color: var(--ink-3); font-weight: 400; }
+.chips{ overflow: auto; padding: 8px 12px 12px; display: flex; flex-wrap: wrap; gap: 6px; }
+.chip{
+  display: inline-flex; align-items: center; gap: 2px;
+  height: 26px; padding: 0 4px 0 10px;
+  border: 1px solid var(--line); border-radius: 999px;
+  background: #fbfcfe; font-size: 12px; color: var(--ink-2);
+  max-width: 100%;
+}
+.chip .name{ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 110px; }
+.chip .n{ font-size: 10.5px; color: var(--ink-3); margin-left: 3px; }
+.chip i{
+  width: 18px; height: 18px; border-radius: 50%; border: 0; background: transparent;
+  color: var(--ink-3); font-size: 11px; line-height: 1; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; font-style: normal;
+}
+.chip i:hover{ background: #eef1f6; color: var(--ink); }
+.chip i.del:hover{ background: #fdf1f0; color: var(--danger); }
+.chip.fixed{ background: #eef4fc; border-color: #d7e6f8; color: var(--accent-d); }
 .tree .group{
   padding: 8px 14px 4px;
   font-size: 11.5px;

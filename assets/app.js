@@ -582,6 +582,23 @@
     });
   }
 
+  /* ---------------- 分类（posts/categories.json，管理面板可增删改） ---------------- */
+  function applyCategories(cats) {
+    var keys = (cats || []).filter(function (c) { return c && c !== '首页'; });
+    if (!keys.length) return;   // 文件里没分类就沿用 CFG.tabs
+    CFG.tabs = [{ key: '', label: '首页' }]
+      .concat(keys.map(function (c) { return { key: c, label: c }; }))
+      .concat([{ key: 'about', label: '关于' }]);
+    renderTabs();
+  }
+
+  function fetchCategories() {
+    return fetchText(bust(CFG.dir + '/categories.json')).then(function (txt) {
+      var data = JSON.parse(txt);
+      applyCategories(Array.isArray(data) ? data : (data.categories || []));
+    }).catch(function () { /* 没有这个文件不影响阅读 */ });
+  }
+
   function load() {
     if (state.loading) return;
     state.loading = true;
@@ -590,13 +607,15 @@
     var isDemo = /(?:^|[?&])demo=1/.test(location.search);
     if (isDemo) return loadDemo();
 
-    var ready = fetchManifestFiles().then(function (files) {
-      state.source = 'manifest';
-      return files;
-    }).catch(function () {
-      return fetchApiFiles().then(function (files) {
-        state.source = 'api';
+    var ready = fetchCategories().then(function () {
+      return fetchManifestFiles().then(function (files) {
+        state.source = 'manifest';
         return files;
+      }).catch(function () {
+        return fetchApiFiles().then(function (files) {
+          state.source = 'api';
+          return files;
+        });
       });
     });
 

@@ -9,6 +9,7 @@ const els = {
   changes: $('changes'), msg: $('msg'), log: $('log'),
   mask: $('mask'), nTitle: $('nTitle'), nCat: $('nCat'), nDate: $('nDate'),
   nOk: $('nOk'), nCancel: $('nCancel'), toast: $('toast'),
+  catChips: $('catChips'), catNum: $('catNum'), btnCatAdd: $('btnCatAdd'),
 };
 
 const ST = {
@@ -166,9 +167,79 @@ function renderTree() {
 }
 
 function renderCats() {
-  const opts = ST.cats.map((c) => '<option value="' + c + '">' + c + '</option>').join('');
+  const opts = ST.cats.map((c) => '<option value="' + escapeHtml(c) + '">' + escapeHtml(c) + '</option>').join('');
   els.fCat.innerHTML = opts;
   els.nCat.innerHTML = opts;
+}
+
+/* ---------- 类型管理（增 / 删 / 改 / 查） ---------- */
+function catUsage() {
+  const m = {};
+  (ST.tree.posts || []).forEach((p) => { m[p.category] = (m[p.category] || 0) + 1; });
+  return m;
+}
+
+function renderCatChips() {
+  const use = catUsage();
+  const html = ST.cats.map((c) => {
+    const n = use[c] || 0;
+    const fixed = c === '首页';
+    const btn = fixed ? '' :
+      '<i data-act="rename" data-cat="' + escapeHtml(c) + '" title="重命名">✎</i>' +
+      '<i class="del" data-act="remove" data-cat="' + escapeHtml(c) + '" title="删除">✕</i>';
+    return '<span class="chip' + (fixed ? ' fixed' : '') + '" title="' + escapeHtml(c) + ' · ' + n + ' 篇">' +
+      '<span class="name">' + escapeHtml(c) + '</span><span class="n">' + n + '</span>' + btn + '</span>';
+  }).join('');
+  els.catChips.innerHTML = html || '<span class="n" style="font-size:12px;color:#939aa4">还没有类型</span>';
+  els.catNum.textContent = ST.cats.length;
+  els.catChips.querySelectorAll('i[data-act]').forEach((node) => {
+    node.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const cat = node.dataset.cat;
+      if (node.dataset.act === 'rename') renameCat(cat);
+      else removeCat(cat);
+    });
+  });
+}
+
+async function catPost(body) {
+  const r = await postJSON('/api/categories', body);
+  if (!r.ok) { toast(r.error || '操作失败', true); return null; }
+  ST.cats = r.categories || ST.cats;
+  await loadState(true);
+  renderCatChips();
+  return r;
+}
+
+async function addCat() {
+  const name = (prompt('新增类型名称（会显示成首页的标签页）') || '').trim();
+  if (!name) return;
+  if (ST.cats.includes(name)) { toast('类型「' + name + '」已存在', true); return; }
+  const r = await catPost({ action: 'add', name });
+  if (r) toast('已新增类型「' + name + '」');
+}
+
+async function renameCat(name) {
+  const input = prompt('重命名「' + name + '」\n（该类型下的文章会一起改到新类型）', name);
+  const nv = (input || '').trim();
+  if (!nv || nv === name) return;
+  const r = await catPost({ action: 'rename', name, newName: nv });
+  if (!r) return;
+  const cnt = (r.renamed || []).length;
+  toast('已改名「' + nv + '」' + (cnt ? '，同时更新了 ' + cnt + ' 篇文章' : ''));
+  if (ST.cur && cnt && ST.cur.mode === 'md' && !ST.cur.dirty) await openFile(ST.cur.path, 'md');
+}
+
+async function removeCat(name) {
+  const use = catUsage()[name] || 0;
+  const tip = use
+    ? '「' + name + '」下还有 ' + use + ' 篇文章，删除后这些文章会移到「首页」。\n确定删除这个类型？'
+    : '确定删除类型「' + name + '」？';
+  if (!confirm(tip)) return;
+  const r = await catPost({ action: 'remove', name, moveTo: '首页' });
+  if (!r) return;
+  toast('已删除类型「' + name + '」' + (r.moved && r.moved.length ? '，' + r.moved.length + ' 篇文章移到首页' : ''));
+  if (ST.cur && r.moved && r.moved.includes(ST.cur.path) && !ST.cur.dirty) await openFile(ST.cur.path, 'md');
 }
 
 function paintToolbar() {
@@ -212,6 +283,7 @@ async function loadState(silent) {
     : '无未提交改动（' + (g.lastCommit || '—') + '）';
   els.changes.title = lines.join('\n');
   renderCats();
+  renderCatChips();
   renderTree();
   if (ST.cur) {
     els.fCat.value = ST.cur.mode === 'md' ? (metaGet(ST.cur.meta, 'category') || ST.cats[0]) : '';
@@ -420,6 +492,7 @@ els.btnDelete.addEventListener('click', deleteCurrent);
 els.btnNew.addEventListener('click', openNew);
 els.btnPreview.addEventListener('click', togglePreview);
 els.btnSync.addEventListener('click', syncToGithub);
+els.btnCatAdd.addEventListener('click', addCat);
 els.nCancel.addEventListener('click', () => { els.mask.hidden = true; });
 els.nOk.addEventListener('click', createPost);
 els.nTitle.addEventListener('keydown', (e) => { if (e.key === 'Enter') createPost(); });

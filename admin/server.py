@@ -25,7 +25,8 @@ POSTS = os.path.join(ROOT, "posts")
 PORT = 8787
 HOST = "127.0.0.1"
 
-CATEGORIES = ["首页", "学习资料", "收藏"]
+DEFAULT_CATEGORIES = ["首页", "学习资料", "收藏"]
+CATS_FILE = os.path.join(POSTS, "categories.json")
 SKIP_DIRS = {".git", "admin", "node_modules", "__pycache__", ".github"}
 
 
@@ -151,6 +152,57 @@ def reindex():
 def slugify(title):
     s = re.sub(r"[^\w\u4e00-\u9fa5\- ]+", "", title).strip().replace(" ", "-")
     return s[:40] or "post"
+
+
+# ---------------- 类型（分类）增删改查 ----------------
+def load_categories():
+    """读 posts/categories.json；「首页」恒定排第一，且一定有分类。"""
+    cats = []
+    if os.path.isfile(CATS_FILE):
+        try:
+            data = json.loads(read_text(CATS_FILE) or "{}")
+            arr = data.get("categories") if isinstance(data, dict) else data
+            if isinstance(arr, list):
+                cats = [str(c).strip() for c in arr if str(c).strip()]
+        except Exception:
+            cats = []
+    if not cats:
+        cats = [c for c in DEFAULT_CATEGORIES if c != "首页"]
+    cats = [c for c in cats if c != "首页"]
+    return ["首页"] + cats
+
+
+def save_categories(cats):
+    cats = [c for c in cats if c and c != "首页"]
+    out = ["首页"] + cats
+    data = {"updated": time.strftime("%Y-%m-%dT%H:%M:%S"), "categories": out}
+    write_text(CATS_FILE, json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+    return out
+
+
+def ensure_category(name):
+    """文章用了列表里没有的分类时，顺手补进去（面板和线上标签才不会丢）。"""
+    name = (name or "").strip()
+    if not name:
+        return None
+    cats = load_categories()
+    if name not in cats:
+        cats = save_categories(cats + [name])
+    return cats
+
+
+def move_posts_category(old, new):
+    """把某分类下的所有文章 front-matter 改成新分类，返回改过的文件。"""
+    changed = []
+    for p in list_posts():
+        if p["category"] != old:
+            continue
+        full = safe_path(p["file"])
+        meta, body = parse_post(read_text(full))
+        meta_set(meta, "category", new)
+        write_text(full, build_post(meta, body))
+        changed.append(p["file"])
+    return changed
 
 
 # ---------------- 仓库信息 ----------------
@@ -280,7 +332,7 @@ class Handler(SimpleHTTPRequestHandler):
                 "root": ROOT,
                 "owner": owner,
                 "repo": repo,
-                "categories": CATEGORIES,
+                "categories": load_categories(),
                 "git": git_state(),
                 "pages": pages_status(owner, repo),
                 "tree": tree(),
@@ -303,13 +355,83 @@ class Handler(SimpleHTTPRequestHandler):
         return self.send_json({"ok": False, "error": "未知接口"}, 404)
 
     # ---- API: POST ----
+    def api_categories(self, data):
+        """类型增删改：action = add / rename / remove / move"""
+        action = (data.get("action") or "").strip()
+        name = (data.get("name") or "").strip()
+        new = (data.get("newName") or "").strip()
+        cats = load_categories()
+
+        if action == "add":
+            if not name:
+                return self.send_json({"ok": False, "error": "类型名不能为空"}, 400)
+            if len(name) > 20:
+                return self.send_json({"ok": False, "error": "类型名太长（最多 20 字）"}, 400)
+            if name in cats:
+                return self.send_json({"ok": False, "error": "类型「%s」已存在" % name}, 409)
+            cats = save_categories(cats + [name])
+            return self.send_json({"ok": True, "categories": cats})
+
+        if action == "rename":
+            if name == "首页":
+                return self.send_json({"ok": False, "error": "「首页」是固定分类，不能改名"}, 400)
+            if name not in cats:
+                return self.send_json({"ok": False, "error": "类型「%s」不存在" % name}, 404)
+            if not new:
+                return self.send_json({"ok": False, "error": "新类型名不能为空"}, 400)
+            if new in cats and new != name:
+                return self.send_json({"ok": False, "error": "类型「%s」已存在" % new}, 409)
+            idx = cats.index(name)
+            cats[idx] = new
+            moved = move_posts_category(name, new)
+            cats = save_categories(cats)
+            index = reindex()
+            return self.send_json({"ok": True, "categories": cats, "renamed": moved, "index": index})
+
+        if action == "remove":
+            if name == "首页":
+                return self.send_json({"ok": False, "error": "「首页」是固定分类，不能删除"}, 400)
+            if name not in cats:
+                return self.send_json({"ok": False, "error": "类型「%s」不存在" % name}, 404)
+            target = (data.get("moveTo") or "首页").strip()
+            if target == name:
+                return self.send_json({"ok": False, "error": "迁往的分类不能是被删的分类"}, 400)
+            if target not in cats and target != "首页":
+                return self.send_json({"ok": False, "error": "迁往的分类不存在"}, 400)
+            moved = move_posts_category(name, target)
+            cats = [c for c in cats if c != name]
+            cats = save_categories(cats)
+            index = reindex()
+            return self.send_json({"ok": True, "categories": cats, "moved": moved,
+                                   "moveTo": target, "index": index})
+
+        if action == "move":
+            # 调整顺序：direction = up / down（首页固定第一）
+            direction = (data.get("direction") or "").strip()
+            if name not in cats or name == "首页":
+                return self.send_json({"ok": False, "error": "该分类不能移动"}, 400)
+            i = cats.index(name)
+            j = i - 1 if direction == "up" else i + 1
+            if j <= 0 or j >= len(cats):
+                return self.send_json({"ok": True, "categories": cats, "noop": True})
+            cats[i], cats[j] = cats[j], cats[i]
+            cats = save_categories(cats)
+            return self.send_json({"ok": True, "categories": cats})
+
+        return self.send_json({"ok": False, "error": "未知的 action"}, 400)
+
     def api_post(self, path, data):
+        if path == "/api/categories":
+            return self.api_categories(data)
+
         if path == "/api/save":
             rel = data.get("path") or ""
             full = safe_path(rel)
             write_text(full, data.get("content") or "")
             extra = {}
             if rel.startswith("posts/") and rel.lower().endswith(".md"):
+                meta, _body = parse_post(data.get("content") or "")
+                ensure_category(meta_get(meta, "category"))
                 extra["index"] = reindex()
             return self.send_json({"ok": True, "path": rel, **extra})
 
@@ -318,6 +440,7 @@ class Handler(SimpleHTTPRequestHandler):
             if not title:
                 return self.send_json({"ok": False, "error": "标题不能为空"}, 400)
             category = (data.get("category") or "首页").strip()
+            ensure_category(category)
             date = (data.get("date") or time.strftime("%Y-%m-%d %H:%M:%S")).strip()
             fname = data.get("file") or (re.sub(r"[^\d]", "", date)[:8] or time.strftime("%Y%m%d"))
             fname = "%s-%s.md" % (fname, slugify(title))
