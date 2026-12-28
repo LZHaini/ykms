@@ -111,7 +111,7 @@
     dir: 'posts',
     pollMs: 45000,        // 清单轮询间隔（走 CDN，不消耗 API 配额）
     apiPollMs: 300000,    // 退化为 GitHub API 时的轮询间隔
-    listPageSize: 10,     // 列表每页文章数（分页：首页/上一页/下一页/尾页）
+    listPageSize: 5,      // 列表每页文章数（分页：首页/上一页/下一页/尾页）
     coverApi: 'https://api.elaina.cat/random/',   // 文章页封面随机图接口（改成 '' 就关掉封面）
     coverApiFalls: [],    // 备用图源（数组）；主接口挂了按顺序再试，全挂了用「渐变 + 标题首字」占位
     cardThumb: true,      // 列表卡片左侧的封面小图（沿用 coverApi，false 关掉）
@@ -683,8 +683,8 @@
   // 每页文章数：默认取配置里的 listPageSize，可用 ?per=3 临时覆盖（方便本地验证分页）
   var PAGE_SIZE = (function () {
     var m = /[?&]per=(\d+)/.exec(location.search);
-    var n = m ? Number(m[1]) : Number(CFG.listPageSize || 10);
-    if (!n || n < 1) n = 10;
+    var n = m ? Number(m[1]) : Number(CFG.listPageSize || 5);
+    if (!n || n < 1) n = 5;
     return Math.min(50, n);
   })();
 
