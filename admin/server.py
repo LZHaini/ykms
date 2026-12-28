@@ -161,7 +161,7 @@ def slugify(title):
 
 
 # ---------------- SEO 附属文件：sitemap.xml / robots.txt / p/<文章>/index.html ----------------
-ASSET_VER = "20261228i"
+ASSET_VER = "20261228l"
 PAGES_DIR = "p"
 
 
@@ -198,14 +198,130 @@ def describe(md_text, n=120):
     return (t[:n].rstrip() + "…") if len(t) > n else t
 
 
+RE_BLOCK = re.compile(r"^(#{1,6}\s|```|>\s?|[-*+]\s|\d+[.)]\s)")
+
+
+def md_inline(text):
+    codes = []
+    s = html_esc(text)
+
+    def save(m):
+        codes.append(m.group(1))
+        return "\x00%d\x00" % (len(codes) - 1)
+
+    s = re.sub(r"`([^`]+)`", save, s)
+    s = re.sub(r"!\[([^\]]*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)",
+               lambda m: '<img src="%s" alt="%s" loading="lazy">' % (m.group(2), m.group(1)), s)
+    s = re.sub(r"\[([^\]]+)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)",
+               lambda m: '<a href="%s" target="_blank" rel="noopener">%s</a>' % (m.group(2), m.group(1)), s)
+    s = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", s)
+    s = re.sub(r"(^|[^*])\*([^*\s][^*]*)\*", r"\1<em>\2</em>", s)
+    s = re.sub(r"~~([^~]+)~~", r"<del>\1</del>", s)
+    s = re.sub(r"\x00(\d+)\x00", lambda m: "<code>%s</code>" % codes[int(m.group(1))], s)
+    return s
+
+
 def md_to_html(md_text):
-    """用 python-markdown 把正文渲染成静态 HTML；没装库就退化成 <pre>，不至于发布出错。"""
-    try:
-        import markdown
-        return markdown.markdown(
-            md_text, extensions=["fenced_code", "tables", "sane_lists", "nl2br"])
-    except Exception:
-        return "<pre>" + html_esc(md_text) + "</pre>"
+    """与 assets/app.js 里的 renderMd 同一套规则（自带渲染，不依赖任何三方库）。
+
+    早前用 python-markdown，但 .bat 里跑的是 Python 3.10，没装这个库，
+    静态页就退化成一坨 <pre>，所以这里改成纯标准库实现。
+    """
+    lines = str(md_text).replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    out, lst, i = [], None, 0
+
+    def close_list():
+        if lst:
+            out.append("</%s>" % lst)
+            return True
+        return False
+
+    while i < len(lines):
+        line = lines[i]
+
+        if line.startswith("```"):
+            if lst:
+                out.append("</%s>" % lst)
+                lst = None
+            lang = line[3:].strip()
+            buf = []
+            i += 1
+            while i < len(lines) and not lines[i].startswith("```"):
+                buf.append(lines[i])
+                i += 1
+            i += 1
+            out.append('<pre%s><code>%s</code></pre>' % (
+                (' data-lang="%s"' % html_esc(lang)) if lang else "",
+                html_esc("\n".join(buf))))
+            continue
+
+        if not line.strip():
+            if close_list():
+                lst = None
+            i += 1
+            continue
+
+        m = re.match(r"^(#{1,6})\s+(.*)$", line)
+        if m:
+            if close_list():
+                lst = None
+            n = len(m.group(1))
+            out.append("<h%d>%s</h%d>" % (n, md_inline(m.group(2)), n))
+            i += 1
+            continue
+
+        if re.match(r"^\s*(?:\*\s*\*\s*\*|---|___)\s*$", line):
+            if close_list():
+                lst = None
+            out.append("<hr>")
+            i += 1
+            continue
+
+        if re.match(r"^>\s?", line):
+            if close_list():
+                lst = None
+            q = []
+            while i < len(lines) and re.match(r"^>\s?", lines[i]):
+                q.append(re.sub(r"^>\s?", "", lines[i]))
+                i += 1
+            out.append("<blockquote>%s</blockquote>" % "<br>".join(md_inline(x) for x in q))
+            continue
+
+        m = re.match(r"^(?:[-*+])\s+(.*)$", line)
+        if m:
+            if lst != "ul":
+                if close_list():
+                    pass
+                out.append("<ul>")
+                lst = "ul"
+            out.append("<li>%s</li>" % md_inline(m.group(1)))
+            i += 1
+            continue
+
+        m = re.match(r"^\d+[.)]\s+(.*)$", line)
+        if m:
+            if lst != "ol":
+                if close_list():
+                    pass
+                out.append("<ol>")
+                lst = "ol"
+            out.append("<li>%s</li>" % md_inline(m.group(1)))
+            i += 1
+            continue
+
+        if close_list():
+            lst = None
+        para = [line]
+        i += 1
+        while i < len(lines) and lines[i].strip() and not RE_BLOCK.match(lines[i]):
+            para.append(lines[i])
+            i += 1
+        out.append("<p>%s</p>" % "<br>".join(md_inline(x) for x in para))
+
+    if lst:
+        out.append("</%s>" % lst)
+    return "\n".join(out)
+
 
 
 PAGE_TPL = """<!doctype html>
@@ -251,14 +367,19 @@ PAGE_TPL = """<!doctype html>
   </section>
 
   <article id="postView">
-    <div class="post-head">
-      <h1>{title}</h1>
-      <div class="crumb"><a href="../../">首页</a><span class="bar">|</span><span>{when}</span><span class="bar">|</span><span>阅读 {minutes} 分钟</span></div>
-    </div>
-    <div class="post-body">
+    <div class="post-wrap">
+      <div class="post-main">
+        <div class="post-head">
+          <h1>{title}</h1>
+          <div class="crumb"><a href="../../">首页</a><span class="bar">|</span><span>{when}</span><span class="bar">|</span><span>阅读 {minutes} 分钟</span></div>
+        </div>
+        <div class="post-body">
 {body}
+        </div>
+        <a class="btn-back" href="../../">返回文章列表</a>
+      </div>
+      <aside class="post-aside" id="postAside"><nav class="toc" id="toc"></nav></aside>
     </div>
-    <a class="btn-back" href="../../">返回文章列表</a>
   </article>
 </main>
 

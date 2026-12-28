@@ -11,7 +11,7 @@
 <meta property="og:title" content="写作与发布流程">
 <meta property="og:description" content="新建 posts/2026-12-29-标题.md 顶部写 front-matter（title / date / tags / 可选 summary） 下面直接写 Markdown git add . &amp;&amp; git commit -m &quot;…">
 <meta name="twitter:card" content="summary">
-<link rel="stylesheet" href="../../assets/style.css?v=20261228i">
+<link rel="stylesheet" href="../../assets/style.css?v=20261228l">
 </head>
 <body>
 <div class="bg" aria-hidden="true"></div>
@@ -41,32 +41,32 @@
   </section>
 
   <article id="postView">
-    <div class="post-head">
-      <h1>写作与发布流程</h1>
-      <div class="crumb"><a href="../../">首页</a><span class="bar">|</span><span>2026/12/26 21:40:00</span><span class="bar">|</span><span>阅读 1 分钟</span></div>
-    </div>
-    <div class="post-body">
-<pre>
-1. 新建 `posts/2026-12-29-标题.md`
-2. 顶部写 front-matter（title / date / tags / 可选 summary）
-3. 下面直接写 Markdown
-4. `git add . &amp;&amp; git commit -m &quot;新文章&quot; &amp;&amp; git push`
-
-推送后 Action 会重新生成 `posts/index.json`，几十秒后页面自动刷新出这篇，不需要在网页上点任何「发布」按钮。
-
-## front-matter 字段
-
-```yaml
----
+    <div class="post-wrap">
+      <div class="post-main">
+        <div class="post-head">
+          <h1>写作与发布流程</h1>
+          <div class="crumb"><a href="../../">首页</a><span class="bar">|</span><span>2026/12/26 21:40:00</span><span class="bar">|</span><span>阅读 1 分钟</span></div>
+        </div>
+        <div class="post-body">
+<ol>
+<li>新建 <code>posts/2026-12-29-标题.md</code></li>
+<li>顶部写 front-matter（title / date / tags / 可选 summary）</li>
+<li>下面直接写 Markdown</li>
+<li><code>git add . &amp;&amp; git commit -m &quot;新文章&quot; &amp;&amp; git push</code></li>
+</ol>
+<p>推送后 Action 会重新生成 <code>posts/index.json</code>，几十秒后页面自动刷新出这篇，不需要在网页上点任何「发布」按钮。</p>
+<h2>front-matter 字段</h2>
+<pre data-lang="yaml"><code>---
 title: 文章标题        # 必填，也支持用正文的 # 一级标题代替
 date: 2026-12-29       # 排序用，缺省时从文件名里取
 tags: [随笔, 工具]     # 可选，显示为标签
 summary: 一句话摘要    # 可选，缺省时自动截取正文前 120 字
----
-```
-</pre>
+---</code></pre>
+        </div>
+        <a class="btn-back" href="../../">返回文章列表</a>
+      </div>
+      <aside class="post-aside" id="postAside"><nav class="toc" id="toc"></nav></aside>
     </div>
-    <a class="btn-back" href="../../">返回文章列表</a>
   </article>
 </main>
 
@@ -77,6 +77,6 @@ summary: 一句话摘要    # 可选，缺省时自动截取正文前 120 字
 </footer>
 
 <script>window.__POST__ = {"file": "posts/2026-12-26-write.md", "slug": "2026-12-26-write"};</script>
-<script src="../../assets/app.js?v=20261228i"></script>
+<script src="../../assets/app.js?v=20261228l"></script>
 </body>
 </html>

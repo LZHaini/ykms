@@ -11,7 +11,7 @@
 <meta property="og:title" content="我的博客本地管理面板">
 <meta property="og:description" content="从今天起，这个博客不再靠手敲 git 命令发布。 它是什么 一个跑在本地的极简管理面板：Python 标准库起一个 127.0.0.1 的服务，浏览器里是一套可视化界面，读写的始终是同一个仓库工作区。 能做什么 选类型：首页 / 学习资料…">
 <meta name="twitter:card" content="summary">
-<link rel="stylesheet" href="../../assets/style.css?v=20261228i">
+<link rel="stylesheet" href="../../assets/style.css?v=20261228l">
 </head>
 <body>
 <div class="bg" aria-hidden="true"></div>
@@ -41,35 +41,33 @@
   </section>
 
   <article id="postView">
-    <div class="post-head">
-      <h1>我的博客本地管理面板</h1>
-      <div class="crumb"><a href="../../">首页</a><span class="bar">|</span><span>2026/12/28 10:30:49</span><span class="bar">|</span><span>阅读 1 分钟</span></div>
+    <div class="post-wrap">
+      <div class="post-main">
+        <div class="post-head">
+          <h1>我的博客本地管理面板</h1>
+          <div class="crumb"><a href="../../">首页</a><span class="bar">|</span><span>2026/12/28 10:30:49</span><span class="bar">|</span><span>阅读 1 分钟</span></div>
+        </div>
+        <div class="post-body">
+<p>从今天起，这个博客不再靠手敲 git 命令发布。</p>
+<h2>它是什么</h2>
+<p>一个跑在本地的极简管理面板：Python 标准库起一个 127.0.0.1 的服务，浏览器里是一套可视化界面，读写的始终是同一个仓库工作区。</p>
+<h2>能做什么</h2>
+<ul>
+<li><strong>选类型</strong>：首页 / 学习资料 / 收藏，直接写进 front-matter 的 category</li>
+<li><strong>选文章</strong>：左侧「项目结构」列出文章、资源和其他文件，点一下就打开</li>
+<li><strong>点同步</strong>：git add -A → commit → push，然后自动轮询 Pages 构建状态，构建完成提示「已上线」</li>
+<li><strong>删除 / 修改</strong>：删除会同时重建 posts/index.json，再同步即下线</li>
+<li><strong>预览</strong>：Markdown 右侧实时渲染，Ctrl+S 保存</li>
+</ul>
+<h2>怎么启动</h2>
+<p>双击仓库根目录的 启动管理界面.bat，浏览器自动打开 http://127.0.0.1:8787/ 。</p>
+<h2>一点取舍</h2>
+<p>新文章只需要一个 .md 文件，索引 posts/index.json 交给面板自动维护——省掉了手写清单这件最容易忘的事。</p>
+        </div>
+        <a class="btn-back" href="../../">返回文章列表</a>
+      </div>
+      <aside class="post-aside" id="postAside"><nav class="toc" id="toc"></nav></aside>
     </div>
-    <div class="post-body">
-<pre>
-从今天起，这个博客不再靠手敲 git 命令发布。
-
-## 它是什么
-
-一个跑在本地的极简管理面板：Python 标准库起一个 127.0.0.1 的服务，浏览器里是一套可视化界面，读写的始终是同一个仓库工作区。
-
-## 能做什么
-
-- **选类型**：首页 / 学习资料 / 收藏，直接写进 front-matter 的 category
-- **选文章**：左侧「项目结构」列出文章、资源和其他文件，点一下就打开
-- **点同步**：git add -A → commit → push，然后自动轮询 Pages 构建状态，构建完成提示「已上线」
-- **删除 / 修改**：删除会同时重建 posts/index.json，再同步即下线
-- **预览**：Markdown 右侧实时渲染，Ctrl+S 保存
-
-## 怎么启动
-
-双击仓库根目录的 启动管理界面.bat，浏览器自动打开 http://127.0.0.1:8787/ 。
-
-## 一点取舍
-
-新文章只需要一个 .md 文件，索引 posts/index.json 交给面板自动维护——省掉了手写清单这件最容易忘的事。</pre>
-    </div>
-    <a class="btn-back" href="../../">返回文章列表</a>
   </article>
 </main>
 
@@ -80,6 +78,6 @@
 </footer>
 
 <script>window.__POST__ = {"file": "posts/20261228-我的博客本地管理面板.md", "slug": "20261228-我的博客本地管理面板"};</script>
-<script src="../../assets/app.js?v=20261228i"></script>
+<script src="../../assets/app.js?v=20261228l"></script>
 </body>
 </html>

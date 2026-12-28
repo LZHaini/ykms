@@ -511,6 +511,96 @@
       : (state.cat ? state.cat + ' · ' + list.length + ' 篇' : '共 ' + list.length + ' 篇');
   }
 
+  /* ---------------- 文章目录（h2/h3 自动生成 + 滚动高亮） ---------------- */
+  var tocOnScroll = null;
+
+  function tocSlug(text, used) {
+    var base = String(text).trim().toLowerCase()
+      .replace(/[^\w\u4e00-\u9fa5\- ]+/g, '').replace(/\s+/g, '-').slice(0, 40) || 'sec';
+    var id = base, n = 2;
+    while (used[id] || document.getElementById(id)) { id = base + '-' + n++; }
+    used[id] = 1;
+    return id;
+  }
+
+  function buildToc() {
+    var nav = $('#toc');
+    var body = $('.post-body');
+    if (!body) return;
+    if (!nav) {
+      // 老模板的静态页里没有目录容器：现搭一个左右布局，再填目录
+      var art = $('#postView');
+      if (!art) return;
+      var wrap = document.createElement('div');
+      var main = document.createElement('div');
+      var aside = document.createElement('aside');
+      nav = document.createElement('nav');
+      wrap.className = 'post-wrap';
+      main.className = 'post-main';
+      aside.className = 'post-aside';
+      aside.id = 'postAside';
+      nav.className = 'toc';
+      nav.id = 'toc';
+      aside.appendChild(nav);
+      while (art.firstChild) main.appendChild(art.firstChild);
+      wrap.appendChild(main);
+      wrap.appendChild(aside);
+      art.appendChild(wrap);
+      body = $('.post-body');
+      if (!body) return;
+    }
+    var hs = [].slice.call(body.querySelectorAll('h2, h3'));
+    var used = {}, items = [];
+    hs.forEach(function (h) {
+      if (!h.id) h.id = tocSlug(h.textContent, used);
+      items.push({ id: h.id, el: h, lv: h.tagName === 'H3' ? 3 : 2, text: h.textContent.trim() });
+    });
+    aside = aside || $('#postAside');
+    if (!items.length) { if (aside) aside.hidden = true; return; }
+    if (aside) aside.hidden = false;
+    if (!nav.children.length) {
+      nav.innerHTML = '<p class="toc-title">本文目录</p><ul>' + items.map(function (it) {
+        return '<li' + (it.lv === 3 ? ' class="lv3"' : '') + '><a href="#' + it.id + '">' +
+          esc(it.text) + '</a></li>';
+      }).join('') + '</ul>';
+    }
+
+    var links = {};
+    [].slice.call(nav.querySelectorAll('a')).forEach(function (a) {
+      var id = (a.getAttribute('href') || '').replace(/^#/, '');
+      links[id] = a;
+      a.addEventListener('click', function (e) {
+        var t = document.getElementById(id);
+        if (!t) return;
+        e.preventDefault();
+        window.scrollTo(0, t.getBoundingClientRect().top + window.pageYOffset - 78);
+        history.replaceState(null, '', '#' + id);
+        setTimeout(paint, 80);
+      });
+    });
+
+    var raf = 0, cur = '';
+    function paint() {
+      raf = 0;
+      var active = items[0];
+      for (var i = 0; i < items.length; i++) {
+        if (items[i].el.getBoundingClientRect().top <= 120) active = items[i]; else break;
+      }
+      if (active.id !== cur) {
+        cur = active.id;
+        for (var k in links) links[k].className = (k === cur ? 'active' : '');
+      }
+    }
+    if (tocOnScroll) window.removeEventListener('scroll', tocOnScroll);
+    tocOnScroll = function () {
+      if (document.getElementById('postView').hidden) return;
+      clearTimeout(raf);
+      raf = setTimeout(paint, 60);   // 用定时器而不是 rAF：后台标签页里 rAF 不跑
+    };
+    window.addEventListener('scroll', tocOnScroll, { passive: true });
+    paint();
+  }
+
   function openPost(file) {
     var p = state.byFile[file];
     if (!p) { showNotFound(file); return; }
@@ -525,16 +615,22 @@
     ].join('');
 
     $('#postView').innerHTML =
+      '<div class="post-wrap">' +
+      '<div class="post-main">' +
       '<div class="post-head">' +
       '<h1>' + esc(p.title) + '</h1>' +
       '<div class="crumb">' + crumb + '</div>' +
       '</div>' +
       '<div class="post-body">' + p.htm + '</div>' +
-      '<a class="btn-back" href="#/">返回文章列表</a>';
+      '<a class="btn-back" href="#/">返回文章列表</a>' +
+      '</div>' +
+      '<aside class="post-aside" id="postAside"><nav class="toc" id="toc"></nav></aside>' +
+      '</div>';
 
     $('#listView').hidden = true;
     $('#postView').hidden = false;
     window.scrollTo(0, 0);
+    buildToc();
   }
 
   function showNotFound(what) {
@@ -575,6 +671,7 @@
       staticPost = true;
       state.view = 'post';
       renderTabs();
+      buildToc();
       return;
     }
     staticPost = true;
