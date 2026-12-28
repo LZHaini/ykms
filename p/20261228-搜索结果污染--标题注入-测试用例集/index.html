@@ -11,7 +11,7 @@
 <meta property="og:title" content="搜索结果污染 / 标题注入 测试用例集">
 <meta property="og:description" content="用途：在本地靶场复现&quot;搜索列表出现不属于该域名的色情/垃圾标题&quot;的四类成因，并配套一套本机自查与判因流程。 红线：全部在本机（127.0.0.1）或自己的测试域名内进行。禁止对真实搜索引擎做提交/刷词，禁止对 locate.apple.co…">
 <meta name="twitter:card" content="summary">
-<link rel="stylesheet" href="../../assets/style.css?v=20261228u">
+<link rel="stylesheet" href="../../assets/style.css?v=20261228v">
 </head>
 <body>
 <div class="bg" aria-hidden="true"></div>
@@ -54,13 +54,13 @@
 <blockquote><strong>用途</strong>：在本地靶场复现&quot;搜索列表出现不属于该域名的色情/垃圾标题&quot;的四类成因，并配套一套本机自查与判因流程。<br><strong>红线</strong>：全部在本机（127.0.0.1）或自己的测试域名内进行。禁止对真实搜索引擎做提交/刷词，禁止对 <code>locate.apple.com</code>、必应、谷歌等真实站点做任何写入或攻击性测试；涉及真实站点只允许<strong>被动读取一次页面源码</strong>做对照（TC-14）。<br><strong>执行环境</strong>：Windows 10/11 + PowerShell 7 + Python 3 + Edge/Chrome + Burp Suite（可选）<br><strong>建议</strong>：在虚拟机或一次性干净浏览器配置文件里跑，完成后删除扩展、恢复代理、清理 hosts。</blockquote>
 <hr>
 <h2>0. 靶场与资产清单</h2>
-<p>| 资产 | 路径 | 作用 |<br>|---|---|---|<br>| 本地靶场服务 | <code>demo/cloak/cloak-server.py</code> | 反射标题 / UA 伪装 / 门页 三合一 |<br>| 反射页（脆弱写法） | <code>demo/reflect/title-reflect.html</code> | 参数直接进 title、meta |<br>| 反射页（安全对照） | <code>demo/reflect/title-reflect-safe.html</code> | 阴性对照，用来验证&quot;不是所有反射都会污染&quot; |<br>| 演示扩展 | <code>demo/extension/hijack-demo/</code> | 复现&quot;只有本机能看到的假结果&quot; |<br>| Burp 注入插件 | <code>demo/proxy/burp-inject-search.py</code> | 复现&quot;代理链路篡改&quot; |<br>| 本机自查脚本 | <code>检查本机搜索劫持.ps1</code> | 检出代理/hosts/DNS/扩展/启动项异常 |<br>| 一键启动 | <code>run-demo.ps1</code> | 启动靶场并打印全部测试 URL |</p>
+<div class="tbl"><table><thead><tr><th>资产</th><th>路径</th><th>作用</th></tr></thead><tbody><tr><td>本地靶场服务</td><td><code>demo/cloak/cloak-server.py</code></td><td>反射标题 / UA 伪装 / 门页 三合一</td></tr><tr><td>反射页（脆弱写法）</td><td><code>demo/reflect/title-reflect.html</code></td><td>参数直接进 title、meta</td></tr><tr><td>反射页（安全对照）</td><td><code>demo/reflect/title-reflect-safe.html</code></td><td>阴性对照，用来验证&quot;不是所有反射都会污染&quot;</td></tr><tr><td>演示扩展</td><td><code>demo/extension/hijack-demo/</code></td><td>复现&quot;只有本机能看到的假结果&quot;</td></tr><tr><td>Burp 注入插件</td><td><code>demo/proxy/burp-inject-search.py</code></td><td>复现&quot;代理链路篡改&quot;</td></tr><tr><td>本机自查脚本</td><td><code>检查本机搜索劫持.ps1</code></td><td>检出代理/hosts/DNS/扩展/启动项异常</td></tr><tr><td>一键启动</td><td><code>run-demo.ps1</code></td><td>启动靶场并打印全部测试 URL</td></tr></tbody></table></div>
 <p>启动靶场：</p>
 <pre data-lang="powershell"><code>cd &quot;C:\Users\Suykm\Doubao\chats\2026-12-28\new-chat\测试\search-hijack&quot;
 .\run-demo.ps1</code></pre>
 <hr>
 <h2>1. 用例总览</h2>
-<p>| 编号 | 类别 | 用例名 | 优先级 | 预期结果 |<br>|---|---|---|---|---|<br>| TC-01 | 反射注入 | title 反射污染 | P0 | 标题被参数替换，源码可见 |<br>| TC-02 | 反射注入 | 编码绕过变体 | P1 | 不同编码下污染表现不同，用于判断过滤强度 |<br>| TC-03 | 反射注入 | meta description / OG 标签污染 | P1 | 摘要层面同样被污染 |<br>| TC-04 | 反射注入 | 安全对照组 | P0 | 不出现污染（防误报） |<br>| TC-05 | 伪装 | UA 分流（Cloaking） | P0 | 爬虫 UA 拿脏标题，浏览器拿干净标题 |<br>| TC-06 | 伪装 | Referer / IP 分流 | P2 | 不同来源判定不同 |<br>| TC-07 | 站群 | 门页批量 + sitemap | P1 | 30 个门页可被枚举 |<br>| TC-08 | 站群 | noindex 生效验证 | P1 | 响应头阻止真实收录（安全兜底） |<br>| TC-09 | 扩展 | 扩展注入伪造结果 | P0 | 搜索页顶部出现假结果条目 |<br>| TC-10 | 扩展 | 多配置文件对照 | P0 | 仅注入所在 profile 可见，另一 profile 干净 |<br>| TC-11 | 代理 | Burp 响应注入 | P0 | 页面出现注入块，源码无此内容 |<br>| TC-12 | 代理 | 未装 CA 的 HTTPS 对照 | P0 | 解密失败 → 无法注入，证明 HTTPS 的防护价值 |<br>| TC-13 | 链路 | hosts 劫持（测试域名） | P1 | 域名被解析到本地靶场 |<br>| TC-14 | 溯源 | 真实页面源码对照 | P1 | 判定&quot;站点原生污染&quot;还是&quot;展示层污染&quot; |<br>| TC-15 | 检测 | 自查脚本阳性检出 | P0 | 模拟劫持后脚本报出对应项 |<br>| TC-16 | 检测 | 自查脚本阴性对照 | P0 | 干净环境 0 告警，退出码 0 |<br>| TC-17 | 判因 | 四类成因归属判定 | P0 | 按现象矩阵落到唯一类别 |</p>
+<div class="tbl"><table><thead><tr><th>编号</th><th>类别</th><th>用例名</th><th>优先级</th><th>预期结果</th></tr></thead><tbody><tr><td>TC-01</td><td>反射注入</td><td>title 反射污染</td><td>P0</td><td>标题被参数替换，源码可见</td></tr><tr><td>TC-02</td><td>反射注入</td><td>编码绕过变体</td><td>P1</td><td>不同编码下污染表现不同，用于判断过滤强度</td></tr><tr><td>TC-03</td><td>反射注入</td><td>meta description / OG 标签污染</td><td>P1</td><td>摘要层面同样被污染</td></tr><tr><td>TC-04</td><td>反射注入</td><td>安全对照组</td><td>P0</td><td>不出现污染（防误报）</td></tr><tr><td>TC-05</td><td>伪装</td><td>UA 分流（Cloaking）</td><td>P0</td><td>爬虫 UA 拿脏标题，浏览器拿干净标题</td></tr><tr><td>TC-06</td><td>伪装</td><td>Referer / IP 分流</td><td>P2</td><td>不同来源判定不同</td></tr><tr><td>TC-07</td><td>站群</td><td>门页批量 + sitemap</td><td>P1</td><td>30 个门页可被枚举</td></tr><tr><td>TC-08</td><td>站群</td><td>noindex 生效验证</td><td>P1</td><td>响应头阻止真实收录（安全兜底）</td></tr><tr><td>TC-09</td><td>扩展</td><td>扩展注入伪造结果</td><td>P0</td><td>搜索页顶部出现假结果条目</td></tr><tr><td>TC-10</td><td>扩展</td><td>多配置文件对照</td><td>P0</td><td>仅注入所在 profile 可见，另一 profile 干净</td></tr><tr><td>TC-11</td><td>代理</td><td>Burp 响应注入</td><td>P0</td><td>页面出现注入块，源码无此内容</td></tr><tr><td>TC-12</td><td>代理</td><td>未装 CA 的 HTTPS 对照</td><td>P0</td><td>解密失败 → 无法注入，证明 HTTPS 的防护价值</td></tr><tr><td>TC-13</td><td>链路</td><td>hosts 劫持（测试域名）</td><td>P1</td><td>域名被解析到本地靶场</td></tr><tr><td>TC-14</td><td>溯源</td><td>真实页面源码对照</td><td>P1</td><td>判定&quot;站点原生污染&quot;还是&quot;展示层污染&quot;</td></tr><tr><td>TC-15</td><td>检测</td><td>自查脚本阳性检出</td><td>P0</td><td>模拟劫持后脚本报出对应项</td></tr><tr><td>TC-16</td><td>检测</td><td>自查脚本阴性对照</td><td>P0</td><td>干净环境 0 告警，退出码 0</td></tr><tr><td>TC-17</td><td>判因</td><td>四类成因归属判定</td><td>P0</td><td>按现象矩阵落到唯一类别</td></tr></tbody></table></div>
 <hr>
 <h2>2. 详细用例</h2>
 <h3>TC-01 反射型标题注入</h3>
@@ -206,7 +206,7 @@
 </ul>
 <h3>TC-17 四类成因归属判定</h3>
 <p>按现象矩阵逐行排除，落到唯一类别：</p>
-<p>| 观察项 | 收录/服务端污染 | 本机扩展注入 | 代理/链路劫持 | 站点被入侵 |<br>|---|---|---|---|---|<br>| 换设备/手机流量仍可见 | 是 | 否 | 否 | 是 |<br>| 无痕窗口仍可见 | 是 | 否 | 视代理而定 | 是 |<br>| 换浏览器恢复干净 | 可能 | <strong>是</strong> | 可能 | 否 |<br>| 页面源码含脏词 | 可能 | <strong>否</strong> | 否 | <strong>是</strong> |<br>| 页面源码无、DOM 有 | 否 | <strong>是</strong> | <strong>是</strong> | 否 |<br>| 自查脚本有代理/PAC 告警 | 否 | 可能 | <strong>是</strong> | 否 |<br>| 证书告警/根证书异常 | 否 | 否 | <strong>是</strong> | 否 |<br>| 点开链接内容正常 | 是 | <strong>是</strong> | <strong>是</strong> | 可能 |</p>
+<div class="tbl"><table><thead><tr><th>观察项</th><th>收录/服务端污染</th><th>本机扩展注入</th><th>代理/链路劫持</th><th>站点被入侵</th></tr></thead><tbody><tr><td>换设备/手机流量仍可见</td><td>是</td><td>否</td><td>否</td><td>是</td></tr><tr><td>无痕窗口仍可见</td><td>是</td><td>否</td><td>视代理而定</td><td>是</td></tr><tr><td>换浏览器恢复干净</td><td>可能</td><td><strong>是</strong></td><td>可能</td><td>否</td></tr><tr><td>页面源码含脏词</td><td>可能</td><td><strong>否</strong></td><td>否</td><td><strong>是</strong></td></tr><tr><td>页面源码无、DOM 有</td><td>否</td><td><strong>是</strong></td><td><strong>是</strong></td><td>否</td></tr><tr><td>自查脚本有代理/PAC 告警</td><td>否</td><td>可能</td><td><strong>是</strong></td><td>否</td></tr><tr><td>证书告警/根证书异常</td><td>否</td><td>否</td><td><strong>是</strong></td><td>否</td></tr><tr><td>点开链接内容正常</td><td>是</td><td><strong>是</strong></td><td><strong>是</strong></td><td>可能</td></tr></tbody></table></div>
 <hr>
 <h2>3. 执行顺序建议</h2>
 <ol>
@@ -235,9 +235,9 @@
 <hr>
 <h2>6. 本机实测验收记录（2026-12-28）</h2>
 <p>靶场端点实测（Python 3.13 + 本机 127.0.0.1:8899）：</p>
-<p>| 用例 | 实测结果 | 判定 |<br>|---|---|---|<br>| TC-01 | <code>&lt;title&gt;秦安县怎么叫小姐包夜服务 - Find Locations&lt;/title&gt;</code>，description 同步被污染 | 通过 |<br>| TC-04 | <code>&lt;title&gt;安全页面 - Find Locations&lt;/title&gt;</code>，注入串未进标题 | 通过（阴性对照成立） |<br>| TC-05 | Googlebot UA → 污染标题；普通浏览器 UA → <code>正常页面 - Find Locations</code> | 通过 |<br>| TC-07 | sitemap 返回 <code>&lt;url&gt;</code> 数量 = 30 | 通过 |<br>| TC-08 | 响应头 <code>X-Robots-Tag: noindex</code> 存在 | 通过（合规兜底生效） |</p>
+<div class="tbl"><table><thead><tr><th>用例</th><th>实测结果</th><th>判定</th></tr></thead><tbody><tr><td>TC-01</td><td><code>&lt;title&gt;秦安县怎么叫小姐包夜服务 - Find Locations&lt;/title&gt;</code>，description 同步被污染</td><td>通过</td></tr><tr><td>TC-04</td><td><code>&lt;title&gt;安全页面 - Find Locations&lt;/title&gt;</code>，注入串未进标题</td><td>通过（阴性对照成立）</td></tr><tr><td>TC-05</td><td>Googlebot UA → 污染标题；普通浏览器 UA → <code>正常页面 - Find Locations</code></td><td>通过</td></tr><tr><td>TC-07</td><td>sitemap 返回 <code>&lt;url&gt;</code> 数量 = 30</td><td>通过</td></tr><tr><td>TC-08</td><td>响应头 <code>X-Robots-Tag: noindex</code> 存在</td><td>通过（合规兜底生效）</td></tr></tbody></table></div>
 <p>自查脚本实测：</p>
-<p>| 场景 | 结果 | 退出码 |<br>|---|---|---|<br>| 基线（当前这台机器） | 高危 0 项；提示 3 项（本机代理 <code>127.0.0.1:7897</code>、公共 DNS <code>223.5.5.5/114.114.114.114</code>、扩展 <code>Proxy SwitchyOmega</code> 持有 chrome.proxy） | 0 |<br>| 阳性对照（伪造装了演示扩展的浏览器目录） | 高危 1 项：<code>扩展 [搜索污染演示扩展（仅本地测试）] 的内容脚本专门作用于搜索页</code> | 1 |</p>
+<div class="tbl"><table><thead><tr><th>场景</th><th>结果</th><th>退出码</th></tr></thead><tbody><tr><td>基线（当前这台机器）</td><td>高危 0 项；提示 3 项（本机代理 <code>127.0.0.1:7897</code>、公共 DNS <code>223.5.5.5/114.114.114.114</code>、扩展 <code>Proxy SwitchyOmega</code> 持有 chrome.proxy）</td><td>0</td></tr><tr><td>阳性对照（伪造装了演示扩展的浏览器目录）</td><td>高危 1 项：<code>扩展 [搜索污染演示扩展（仅本地测试）] 的内容脚本专门作用于搜索页</code></td><td>1</td></tr></tbody></table></div>
 <p>结论：检测逻辑&quot;能报、且不乱报&quot;——基线 0 高危，装入专门改写搜索页的扩展后立刻命中高危。<code>baseline.json</code> 与 <code>阳性对照-装了演示扩展后.json</code> 已留档，可直接做前后差分。</p>
 <h3>降噪设计说明（避免误报）</h3>
 <ul>
@@ -262,6 +262,6 @@
 </footer>
 
 <script>window.__POST__ = {"file": "posts/20261228-搜索结果污染--标题注入-测试用例集.md", "slug": "20261228-搜索结果污染--标题注入-测试用例集"};</script>
-<script src="../../assets/app.js?v=20261228u"></script>
+<script src="../../assets/app.js?v=20261228v"></script>
 </body>
 </html>

@@ -161,7 +161,7 @@ def slugify(title):
 
 
 # ---------------- SEO 附属文件：sitemap.xml / robots.txt / p/<文章>/index.html ----------------
-ASSET_VER = "20261228u"
+ASSET_VER = "20261228v"
 PAGES_DIR = "p"
 COVER_API = "https://api.elaina.cat/random/"   # 文章页封面随机图（与 assets/app.js 的 CFG.coverApi 保持一致）
 
@@ -199,7 +199,46 @@ def describe(md_text, n=120):
     return (t[:n].rstrip() + "…") if len(t) > n else t
 
 
-RE_BLOCK = re.compile(r"^(#{1,6}\s|```|>\s?|[-*+]\s|\d+[.)]\s)")
+RE_BLOCK = re.compile(r"^(#{1,6}\s|```|>\s?|[-*+]\s|\d+[.)]\s|\|)")
+RE_TABLE_SEP = re.compile(r"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$")
+
+
+def md_split_row(line):
+    """表格行拆单元格：去掉首尾竖线，按未转义的 | 切开（与 app.js 的 splitRow 一致）。"""
+    s = str(line).strip().strip("|")
+    cells, cur, k = [], "", 0
+    while k < len(s):
+        ch = s[k]
+        if ch == "\\" and k + 1 < len(s) and s[k + 1] == "|":
+            cur += "|"
+            k += 2
+            continue
+        if ch == "|":
+            cells.append(cur.strip())
+            cur = ""
+        else:
+            cur += ch
+        k += 1
+    cells.append(cur.strip())
+    return cells
+
+
+def md_table_html(head, rows, aligns):
+    def cell(tag, txt, idx):
+        al = aligns[idx] if idx < len(aligns) else ""
+        style = ' style="text-align:%s"' % al if al else ""
+        return "<%s%s>%s</%s>" % (tag, style, md_inline(txt), tag)
+
+    parts = ['<div class="tbl"><table><thead><tr>']
+    parts += [cell("th", c, idx) for idx, c in enumerate(head)]
+    parts.append("</tr></thead><tbody>")
+    for r in rows:
+        parts.append("<tr>")
+        for idx in range(len(head)):
+            parts.append(cell("td", r[idx] if idx < len(r) else "", idx))
+        parts.append("</tr>")
+    parts.append("</tbody></table></div>")
+    return "".join(parts)
 
 
 def md_inline(text):
@@ -260,6 +299,22 @@ def md_to_html(md_text):
             if close_list():
                 lst = None
             i += 1
+            continue
+
+        if "|" in line and i + 1 < len(lines) and RE_TABLE_SEP.match(lines[i + 1]) and "-" in lines[i + 1]:
+            if close_list():
+                lst = None
+            head = md_split_row(line)
+            aligns = []
+            for c in md_split_row(lines[i + 1]):
+                left, right = c.startswith(":"), c.endswith(":")
+                aligns.append("center" if left and right else ("right" if right else ("left" if left else "")))
+            i += 2
+            rows = []
+            while i < len(lines) and "|" in lines[i] and lines[i].strip():
+                rows.append(md_split_row(lines[i]))
+                i += 1
+            out.append(md_table_html(head, rows, aligns))
             continue
 
         m = re.match(r"^(#{1,6})\s+(.*)$", line)

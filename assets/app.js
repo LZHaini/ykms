@@ -208,7 +208,43 @@
     return s;
   }
 
-  var RE_BLOCK = /^(#{1,6}\s|```|>\s?|[-*+]\s|\d+[.)]\s)/;
+  var RE_BLOCK = /^(#{1,6}\s|```|>\s?|[-*+]\s|\d+[.)]\s|\|)/;
+
+  // 表格单元格拆分：去掉首尾竖线，按未转义的 | 切开
+  function splitRow(line) {
+    var s = String(line).trim().replace(/^\|/, '').replace(/\|$/, '');
+    var cells = [], cur = '';
+    for (var k = 0; k < s.length; k++) {
+      var ch = s[k];
+      if (ch === '\\' && s[k + 1] === '|') { cur += '|'; k++; continue; }
+      if (ch === '|') { cells.push(cur.trim()); cur = ''; continue; }
+      cur += ch;
+    }
+    cells.push(cur.trim());
+    return cells;
+  }
+
+  // 第二行是 |---|:--:| 这类分隔行才算表格
+  function isTableSep(line) {
+    return /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(line) && line.indexOf('-') >= 0;
+  }
+
+  function tableHtml(head, rows, aligns) {
+    function cell(tag, txt, idx) {
+      var al = aligns[idx] || '';
+      return '<' + tag + (al ? ' style="text-align:' + al + '"' : '') + '>' + inline(txt) + '</' + tag + '>';
+    }
+    var html = ['<div class="tbl"><table><thead><tr>'];
+    head.forEach(function (c, idx) { html.push(cell('th', c, idx)); });
+    html.push('</tr></thead><tbody>');
+    rows.forEach(function (r) {
+      html.push('<tr>');
+      for (var c = 0; c < head.length; c++) html.push(cell('td', r[c] == null ? '' : r[c], c));
+      html.push('</tr>');
+    });
+    html.push('</tbody></table></div>');
+    return html.join('');
+  }
 
   function renderMd(md) {
     var lines = String(md).replace(/\r\n?/g, '\n').split('\n');
@@ -233,6 +269,24 @@
       }
 
       if (/^\s*$/.test(line)) { closeList(); i++; continue; }
+
+      // 表格：当前行有 | 且下一行是分隔行
+      if (line.indexOf('|') >= 0 && i + 1 < lines.length && isTableSep(lines[i + 1])) {
+        closeList();
+        var head = splitRow(line);
+        var aligns = splitRow(lines[i + 1]).map(function (c) {
+          var l = c.charAt(0) === ':', r = c.charAt(c.length - 1) === ':';
+          return l && r ? 'center' : (r ? 'right' : (l ? 'left' : ''));
+        });
+        i += 2;
+        var rows = [];
+        while (i < lines.length && lines[i].indexOf('|') >= 0 && !/^\s*$/.test(lines[i])) {
+          rows.push(splitRow(lines[i]));
+          i++;
+        }
+        out.push(tableHtml(head, rows, aligns));
+        continue;
+      }
 
       if ((m = /^(#{1,6})\s+(.*)$/.exec(line))) {
         closeList();
