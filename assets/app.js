@@ -214,12 +214,8 @@
     return null;
   }
 
+  // 文章原文与清单同源（都在 Pages 上），直接相对路径取，最快也最稳
   function rawUrl(file) {
-    var info = repoInfo();
-    if (info) {
-      return 'https://raw.githubusercontent.com/' + info.owner + '/' + info.repo + '/' +
-        CFG.branch + '/' + CFG.dir + '/' + encodeURIComponent(file);
-    }
     return CFG.dir + '/' + encodeURI(file);
   }
 
@@ -451,6 +447,12 @@
         setSync('已同步', 'ok');
         renderList();
         route();
+        if (!posts.length && files.length) {
+          $('#loadErr').hidden = false;
+          $('#loadErr').innerHTML = '清单里有 ' + files.length +
+            ' 个文件，但一个都没取到。<br>请确认 <code>' + esc(CFG.dir) +
+            '/</code> 目录下的 .md 文件名与清单完全一致（含大小写）。';
+        }
       });
     }).catch(function (e) {
       state.loading = false;
