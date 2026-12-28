@@ -125,6 +125,20 @@
   /* =========================================== */
 
   var $ = function (s, r) { return (r || document).querySelector(s); };
+
+  // 封面地址：同一个 coverApi 加上每篇文章自己的 key，避免所有卡片撞成同一张（同一 URL 会被浏览器缓存）
+  var LOAD_TAG = Math.random().toString(36).slice(2, 8);
+  function hashKey(s) {
+    var h = 0;
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+    return Math.abs(h).toString(36);
+  }
+  function coverUrl(seed) {
+    if (!CFG.coverApi) return '';
+    var sep = CFG.coverApi.indexOf('?') >= 0 ? '&' : '?';
+    return CFG.coverApi + sep + 'k=' + (seed ? hashKey(String(seed)) + '_' : '') + LOAD_TAG;
+  }
+
   var state = {
     source: '',
     files: [],
@@ -475,7 +489,7 @@
 
   function cardHtml(p, q) {
     var thumb = (CFG.cardThumb && CFG.coverApi)
-      ? '<span class="card-thumb"><img src="' + CFG.coverApi + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.style.display=\'none\'"></span>'
+      ? '<span class="card-thumb"><img src="' + coverUrl(p.file) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.style.display=\'none\'"></span>'
       : '';
     return '<li>' +
       '<a class="post-card' + (thumb ? ' has-thumb' : '') + '" href="#/' + encodeURIComponent(p.file) + '">' +
@@ -705,7 +719,7 @@
     $('#postView').innerHTML =
       '<div class="post-wrap">' +
       '<div class="post-main">' +
-      '<figure class="post-cover"><img src="' + CFG.coverApi + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.style.display=\'none\'"></figure>' +
+      '<figure class="post-cover"><img src="' + coverUrl(p.file) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.style.display=\'none\'"></figure>' +
       '<div class="post-head">' +
       '<h1>' + esc(p.title) + '</h1>' +
       '<div class="crumb">' + crumb + '</div>' +
