@@ -161,7 +161,7 @@ def slugify(title):
 
 
 # ---------------- SEO 附属文件：sitemap.xml / robots.txt / p/<文章>/index.html ----------------
-ASSET_VER = "20261228q"
+ASSET_VER = "20261228r"
 PAGES_DIR = "p"
 COVER_API = "https://api.elaina.cat/random/"   # 文章页封面随机图（与 assets/app.js 的 CFG.coverApi 保持一致）
 
@@ -372,7 +372,7 @@ PAGE_TPL = """<!doctype html>
   <article id="postView">
     <div class="post-wrap">
       <div class="post-main">
-        <figure class="post-cover"><img src="{cover}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.style.display='none'"></figure>
+        <figure class="post-cover"><img src="{cover}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentNode.style.display='none'"></figure>
         <div class="post-head">
           <h1>{title}</h1>
           <div class="crumb"><a href="../../">首页</a><span class="bar">|</span><span>{when}</span><span class="bar">|</span><span>阅读 {minutes} 分钟</span></div>
@@ -573,18 +573,28 @@ def repo_info():
     return None, None
 
 
+_PAGES_CACHE = {"t": 0, "key": "", "val": None}
+
+
 def pages_status(owner, repo):
+    """查 Pages 构建状态。gh api 一次要 1 秒多，60 秒内复用上次结果。"""
     if not owner:
         return {"status": "unknown", "url": ""}
+    key = owner + "/" + repo
+    now = time.time()
+    if _PAGES_CACHE["val"] is not None and _PAGES_CACHE["key"] == key and now - _PAGES_CACHE["t"] < 60:
+        return _PAGES_CACHE["val"]
     code, out, err = run(["gh", "api", "repos/%s/%s/pages" % (owner, repo),
-                          "--jq", '.status + "|" + .html_url'], timeout=30)
+                          "--jq", '.status + "|" + .html_url'], timeout=20)
     if code != 0:
         return {"status": "unknown", "url": "", "error": (err or "")[:200]}
     status, _, url = out.partition("|")
     code, out2, _ = run(["gh", "api", "repos/%s/%s/pages/builds/latest" % (owner, repo),
-                         "--jq", ".status + \"|\" + (.commit // \"\")"], timeout=30)
+                         "--jq", ".status + \"|\" + (.commit // \"\")"], timeout=20)
     build = out2.split("|")[0] if code == 0 else ""
-    return {"status": status or build or "unknown", "build": build, "url": url}
+    val = {"status": status or build or "unknown", "build": build, "url": url}
+    _PAGES_CACHE.update({"t": now, "key": key, "val": val})
+    return val
 
 
 def tree():
@@ -605,14 +615,22 @@ def tree():
 
 
 def git_state():
-    code, out, _ = git("status", "--porcelain")
-    changes = [l for l in out.split("\n") if l.strip()] if code == 0 else []
+    # 一次拿到分支名 + 改动列表，少一个 git 进程
+    code, out, _ = git("status", "--porcelain", "--branch")
+    changes, branch = [], "main"
+    if code == 0:
+        for line in out.split("\n"):
+            if line.startswith("## "):
+                branch = line[3:].split("...")[0].strip() or "main"
+            elif line.strip():
+                changes.append(line)
+    else:
+        changes = []
     code2, log, _ = git("log", "-1", "--pretty=%h %s")
-    code3, branch, _ = git("rev-parse", "--abbrev-ref", "HEAD")
     return {
         "changes": changes,
         "lastCommit": log if code2 == 0 else "",
-        "branch": branch if code3 == 0 else "main",
+        "branch": branch,
         "dirty": len(changes) > 0,
     }
 

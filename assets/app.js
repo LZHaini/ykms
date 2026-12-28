@@ -489,7 +489,7 @@
 
   function cardHtml(p, q) {
     var thumb = (CFG.cardThumb && CFG.coverApi)
-      ? '<span class="card-thumb"><img src="' + coverUrl(p.file) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.style.display=\'none\'"></span>'
+      ? '<span class="card-thumb"><img src="' + coverUrl(p.file) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentNode.style.display=\'none\'"></span>'
       : '';
     return '<li>' +
       '<a class="post-card' + (thumb ? ' has-thumb' : '') + '" href="#/' + encodeURIComponent(p.file) + '">' +
@@ -719,7 +719,7 @@
     $('#postView').innerHTML =
       '<div class="post-wrap">' +
       '<div class="post-main">' +
-      '<figure class="post-cover"><img src="' + coverUrl(p.file) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.style.display=\'none\'"></figure>' +
+      '<figure class="post-cover"><img src="' + coverUrl(p.file) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentNode.style.display=\'none\'"></figure>' +
       '<div class="post-head">' +
       '<h1>' + esc(p.title) + '</h1>' +
       '<div class="crumb">' + crumb + '</div>' +
@@ -970,11 +970,13 @@
         esc(l.label) + '</a>';
     }).join('');
 
+    var qTimer = 0;
     $('#q').addEventListener('input', function (e) {
       state.q = e.target.value;
       state.page = 1;
       if (state.view !== 'list') location.hash = '#/';
-      renderList();
+      clearTimeout(qTimer);
+      qTimer = setTimeout(function () { renderList(); }, 90);   // 轻微防抖：连打不出重绘风暴
     });
 
     var pager = $('#pager');
@@ -1000,8 +1002,10 @@
       if (e.key === 'Escape' && document.activeElement === $('#q')) {
         $('#q').value = ''; state.q = ''; state.page = 1; renderList(); $('#q').blur();
       }
-      // 搜索结果里直接回车打开第一篇
+      // 搜索结果里直接回车打开第一篇（先补一次渲染，避免防抖还没跑）
       if (e.key === 'Enter' && document.activeElement === $('#q') && state.view === 'list') {
+        clearTimeout(qTimer);
+        renderList();
         var first = $('#posts .post-card');
         if (first) { e.preventDefault(); first.click(); }
       }

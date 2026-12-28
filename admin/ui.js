@@ -409,6 +409,12 @@ async function createPost() {
 }
 
 /* ---------- 预览 ---------- */
+let previewTimer = 0;
+function refreshPreviewSoon() {
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(refreshPreview, 120);   // 长文连打不卡：预览轻微防抖
+}
+
 function refreshPreview() {
   if (!ST.previewing || !ST.cur) { els.preview.hidden = true; els.md.hidden = false; return; }
   els.preview.hidden = false;
@@ -521,7 +527,7 @@ function finishSync() {
 
 /* ---------- 事件 ---------- */
 els.md.addEventListener('input', () => markDirty(true));
-els.md.addEventListener('input', () => { if (ST.previewing) refreshPreview(); });
+els.md.addEventListener('input', () => { if (ST.previewing) refreshPreviewSoon(); });
 els.fTitle.addEventListener('input', () => markDirty(true));
 els.fDate.addEventListener('input', () => markDirty(true));
 els.fCat.addEventListener('change', () => markDirty(true));
