@@ -484,22 +484,31 @@ class Handler(SimpleHTTPRequestHandler):
             code, out, err = git("add", "-A")
             steps.append(("git add", code, out or err))
             state = git_state()
-            if not state["changes"]:
-                return self.send_json({"ok": True, "noop": True,
-                                       "message": "没有需要提交的改动",
-                                       "steps": steps, "git": state})
-            msg = (data.get("message") or "").strip() or "update: 通过管理界面发布"
-            code, out, err = git("commit", "-m", msg)
-            steps.append(("git commit", code, out or err))
-            if code != 0:
-                return self.send_json({"ok": False, "error": out + err, "steps": steps})
+            if state["changes"]:
+                msg = (data.get("message") or "").strip() or "update: 通过管理界面发布"
+                code, out, err = git("commit", "-m", msg)
+                steps.append(("git commit", code, out or err))
+                if code != 0:
+                    return self.send_json({"ok": False, "error": out + err, "steps": steps})
+                state = git_state()
+            else:
+                # 没东西可提交时，若本地领先远端（上次推送失败），仍然补推
+                code, ahead, _ = git("rev-list", "--count", "origin/%s..HEAD" % state["branch"])
+                if not (code == 0 and ahead.strip() not in ("", "0")):
+                    return self.send_json({"ok": True, "noop": True,
+                                           "message": "没有需要提交的改动",
+                                           "steps": steps, "git": state})
+                steps.append(("git push (补推本地领先的提交)", 0, "ahead=" + ahead.strip()))
             code, out, err = git("push", timeout=300)
             steps.append(("git push", code, out or err))
             if code != 0:
-                # 常见的传输重置，重试一次
-                time.sleep(2)
-                code, out, err = git("push", timeout=300)
-                steps.append(("git push (retry)", code, out or err))
+                # 常见的传输重置，退避后重试两次
+                for _i in range(2):
+                    time.sleep(3)
+                    code, out, err = git("push", timeout=300)
+                    steps.append(("git push (retry)", code, out or err))
+                    if code == 0:
+                        break
             owner, repo = repo_info()
             result = {
                 "ok": code == 0,
