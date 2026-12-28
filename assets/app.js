@@ -113,6 +113,7 @@
     apiPollMs: 300000,    // 退化为 GitHub API 时的轮询间隔
     listPageSize: 10,     // 列表每页文章数（分页：首页/上一页/下一页/尾页）
     coverApi: 'https://api.elaina.cat/random/',   // 文章页封面随机图接口（改成 '' 就关掉封面）
+    coverApiFalls: [],    // 备用图源（数组）；主接口挂了按顺序再试，全挂了用「渐变 + 标题首字」占位
     cardThumb: true,      // 列表卡片左侧的封面小图（沿用 coverApi，false 关掉）
     // 每日一言：名人名言接口（返回 [{"mingrenmingyan":"句子——作者"}]）。
     // 一天只取一次并存在本机，接口不通/超时就退回本地 quotes 按日轮换；改成 '' 则只用本地 quotes。
@@ -138,9 +139,72 @@
     return Math.abs(h).toString(36);
   }
   function coverUrl(seed) {
-    if (!CFG.coverApi) return '';
-    var sep = CFG.coverApi.indexOf('?') >= 0 ? '&' : '?';
-    return CFG.coverApi + sep + 'k=' + (seed ? hashKey(String(seed)) + '_' : '') + LOAD_TAG;
+    return coverUrlFrom(CFG.coverApi, seed);
+  }
+  // 备用图源：CFG.coverApiFalls 是可选数组，主接口挂了按顺序再试
+  function coverUrlFrom(src, seed) {
+    if (!src) return '';
+    var sep = src.indexOf('?') >= 0 ? '&' : '?';
+    return src + sep + 'k=' + (seed ? hashKey(String(seed)) + '_' : '') + LOAD_TAG;
+  }
+  function coverSources() {
+    var a = [];
+    if (CFG.coverApi) a.push(CFG.coverApi);
+    (CFG.coverApiFalls || []).forEach(function (u) { if (u) a.push(u); });
+    return a;
+  }
+
+  /* 封面图统一兜底：加载慢就超时重试一次；彻底失败就把图片收掉，
+     换一块「按文章算出来的渐变 + 首字」占位，避免出现灰白空白块。 */
+  var COVER_TIMEOUT = 8000;
+
+  function coverFallback(box, img) {
+    box.classList.add('fail');
+    var host = box.parentNode || box;
+    var t = host.querySelector ? host.querySelector('.post-title, h1') : null;
+    var ch = t ? String(t.textContent || '').trim().charAt(0) : '';
+    if (ch) box.setAttribute('data-ch', ch);
+    var seed = (img && img.getAttribute('data-file')) || ch || 'ykms';
+    var hue = parseInt(hashKey(String(seed)), 36) % 360;
+    box.style.background = 'linear-gradient(135deg, hsl(' + hue + ',54%,90%), hsl(' +
+      ((hue + 26) % 360) + ',46%,79%))';
+  }
+
+  function armCovers(root) {
+    if (!root || !root.querySelectorAll) return;
+    var imgs = root.querySelectorAll('img.cover');
+    Array.prototype.forEach.call(imgs, function (img) {
+      var box = img.parentNode, done = false, timer = null;
+
+      function stop() {
+        done = true;
+        clearTimeout(timer);
+      }
+      function retry() {
+        if (done) return;
+        clearTimeout(timer);
+        var srcs = coverSources();
+        var tried = parseInt(img.getAttribute('data-try') || '0', 10);
+        if (tried >= srcs.length) {        // 所有图源都不行 → 用渐变 + 首字兜底
+          stop();
+          coverFallback(box, img);
+          return;
+        }
+        img.setAttribute('data-try', String(tried + 1));
+        img.src = coverUrlFrom(srcs[tried], img.getAttribute('data-file') || '') +
+          '&r=' + Math.random().toString(36).slice(2, 6);
+        timer = setTimeout(retry, COVER_TIMEOUT);
+      }
+
+      img.addEventListener('load', function () {
+        if (img.naturalWidth > 0) stop(); else retry();
+      });
+      img.addEventListener('error', retry);
+
+      if (img.complete && img.naturalWidth > 0) stop();
+      else if (img.complete) retry();
+      else timer = setTimeout(retry, COVER_TIMEOUT);
+    });
   }
 
   var state = {
@@ -181,7 +245,7 @@
     var m = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/.exec(d);
     if (!m) return d;
     var out = m[1] + '/' + ('0' + m[2]).slice(-2) + '/' + ('0' + m[3]).slice(-2);
-    if (m[4]) out += ' ' + ('0' + m[4]).slice(-2) + ':' + ('0' + m[5]).slice(-2) + ':' + ('0' + (m[6] || '00')).slice(-2);
+    if (m[4]) out += ' ' + ('0' + m[4]).slice(-2) + ':' + ('0' + m[5]).slice(-2);
     return out;
   }
 
@@ -564,19 +628,40 @@
     $('#tabs').innerHTML = html;
   }
 
+  // 相对时间：今天 / 昨天 / N 天前（只对近 30 天给，太久远的直接看日期）
+  function relTag(d) {
+    var m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(String(d || '').trim());
+    if (!m) return '';
+    var then = new Date(+m[1], +m[2] - 1, +m[3]);
+    if (isNaN(then.getTime())) return '';
+    var now = new Date();
+    var zero = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    var days = Math.round((zero - then) / 86400000);
+    if (days === 0) return '今天';
+    if (days === 1) return '昨天';
+    if (days > 1 && days < 30) return days + ' 天前';
+    return '';
+  }
+
   function metaLine(p, q) {
+    var full = fmtDate(p.date) || '未标注';
+    var rel = relTag(p.date);
     var parts = [
       '分类：' + esc(p.category),
-      '发布时间：' + esc(fmtDate(p.date) || '未标注'),
+      '发布时间：' + esc(full),
       '阅读 ' + p.minutes + ' 分钟'
     ];
-    return parts.map(function (t) { return '<span>' + highlight(t, q) + '</span>'; })
-      .join('<span class="sep">·</span>');
+    return parts.map(function (t, idx) {
+      var s = highlight(t, q);
+      if (idx === 1 && rel) s += '<em class="rel">' + rel + '</em>';
+      return '<span>' + s + '</span>';
+    }).join('<span class="sep">·</span>');
   }
 
   function cardHtml(p, q) {
     var thumb = (CFG.cardThumb && CFG.coverApi)
-      ? '<span class="card-thumb"><img src="' + coverUrl(p.file) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentNode.style.display=\'none\'"></span>'
+      ? '<span class="card-thumb"><img class="cover" data-file="' + esc(p.file) + '" src="' + coverUrl(p.file) +
+        '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>'
       : '';
     return '<li class="card-line">' +
       '<a class="post-card' + (thumb ? ' has-thumb' : '') + '" href="#/' + encodeURIComponent(p.file) + '">' +
@@ -663,6 +748,7 @@
     var pageItems = list.slice(from, from + PAGE_SIZE);
 
     $('#posts').innerHTML = pageItems.map(function (p) { return cardHtml(p, q); }).join('');
+    armCovers($('#posts'));
     $('#empty').hidden = list.length > 0;
     if (!list.length) {
       $('#empty').textContent = q ? '没有匹配「' + q + '」的文章'
@@ -823,7 +909,8 @@
     $('#postView').innerHTML =
       '<div class="post-wrap">' +
       '<div class="post-main">' +
-      '<figure class="post-cover"><img src="' + coverUrl(p.file) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentNode.style.display=\'none\'"></figure>' +
+      '<figure class="post-cover"><img class="cover" data-file="' + esc(p.file) + '" src="' + coverUrl(p.file) +
+      '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></figure>' +
       '<div class="post-head">' +
       '<h1>' + esc(p.title) + '</h1>' +
       '<div class="crumb">' + crumb + '</div>' +
@@ -840,6 +927,7 @@
 
     $('#listView').hidden = true;
     $('#postView').hidden = false;
+    armCovers($('#postView'));
     window.scrollTo(0, 0);
     buildToc();
     paintProgress();
@@ -1112,6 +1200,7 @@
     $('#brand').textContent = CFG.siteTitle;
     // 静态文章页的 <title> 已经由生成器写好（带文章标题），别被覆盖成站名
     if (!window.__POST__) document.title = CFG.siteTitle;
+    armCovers(document);          // 静态页的封面也走同一套超时/重试兜底
     $('#tagline').textContent = '';
     renderQuote();
     $('#copyright').textContent = CFG.copyright;

@@ -161,7 +161,7 @@ def slugify(title):
 
 
 # ---------------- SEO 附属文件：sitemap.xml / robots.txt / p/<文章>/index.html ----------------
-ASSET_VER = "20261228v"
+ASSET_VER = "20261228y"
 PAGES_DIR = "p"
 COVER_API = "https://api.elaina.cat/random/"   # 文章页封面随机图（与 assets/app.js 的 CFG.coverApi 保持一致）
 
@@ -427,7 +427,7 @@ PAGE_TPL = """<!doctype html>
   <article id="postView">
     <div class="post-wrap">
       <div class="post-main">
-        <figure class="post-cover"><img src="{cover}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentNode.style.display='none'"></figure>
+        <figure class="post-cover"><img class="cover" data-file="{slug}" src="{cover}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></figure>
         <div class="post-head">
           <h1>{title}</h1>
           <div class="crumb"><a href="../../">首页</a><span class="bar">|</span><span>{when}</span><span class="bar">|</span><span>阅读 {minutes} 分钟</span></div>
@@ -501,6 +501,7 @@ def write_pages():
             body=md_to_html(body), ver=ASSET_VER,
             # 每篇静态页给 cover 带上自己的 key，免得同 URL 被 CDN/浏览器缓存成同一张图
             cover=COVER_API + ("&" if "?" in COVER_API else "?") + "k=" + post_slug(p),
+            slug=post_slug(p),
             postnav=post_nav_html(posts, idx),
             meta=json.dumps({"file": p["file"], "slug": slug}, ensure_ascii=False),
         )

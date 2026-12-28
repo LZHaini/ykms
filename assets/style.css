@@ -220,12 +220,14 @@ a{ color: inherit; text-decoration: none; }
   align-items: flex-start;
 }
 .post-card.has-thumb .card-thumb{
+  position: relative;
   flex: 0 0 auto;
   width: 118px;
   height: 84px;
   border-radius: 8px;
   overflow: hidden;
-  background: rgba(0,0,0,.04);
+  /* 图没来之前就是一块好看的渐变占位，不再是灰白空白 */
+  background: linear-gradient(135deg, #e9f1f9, #dbe6f1 55%, #e6eef7);
   box-shadow: 0 1px 6px rgba(20,40,60,.10);
 }
 .post-card.has-thumb .card-thumb img{
@@ -233,6 +235,21 @@ a{ color: inherit; text-decoration: none; }
   height: 100%;
   object-fit: cover;
   display: block;
+}
+.post-card.has-thumb .card-thumb.fail img{ display: none; }
+/* 图挂了：显示按文章算出来的渐变 + 标题首字，看起来像设计的封面，而不是空白 */
+.post-card.has-thumb .card-thumb.fail::after{
+  content: attr(data-ch);
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  color: rgba(255,255,255,.94);
+  text-shadow: 0 1px 8px rgba(20,40,60,.20);
 }
 .post-card.has-thumb .card-main{
   display: block;
@@ -304,6 +321,18 @@ a{ color: inherit; text-decoration: none; }
   letter-spacing: .01em;
 }
 .post-meta .sep{ opacity: .45; }
+/* 相对时间小标：今天 / 昨天 / N 天前 */
+.post-meta .rel{
+  margin-left: 6px;
+  padding: 1px 6px;
+  font-size: 11px;
+  font-style: normal;
+  line-height: 1.5;
+  border-radius: 999px;
+  background: rgba(74,144,217,.13);
+  color: var(--accent);
+  vertical-align: 1px;
+}
 .post-sum{
   margin: 9px 0 0;
   font-size: 13.5px;
@@ -386,12 +415,13 @@ mark{
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
-/* 文章页封面：随机图接口，16:9 裁切，加载失败自动隐藏 */
+/* 文章页封面：随机图接口，16:9 裁切；加载前是渐变占位，最终失败整块收起不留空白 */
 .post-cover{
+  position: relative;
   margin: -6px 0 18px;
-  border-radius: 10px;
+  border-radius: 12px;
   overflow: hidden;
-  background: rgba(255,255,255,.45);
+  background: linear-gradient(135deg, #e6eef7, #d9e5f0 55%, #e9f0f8);
   box-shadow: 0 8px 24px rgba(20,35,50,.16);
   aspect-ratio: 16 / 9;
 }
@@ -402,6 +432,21 @@ mark{
   object-fit: cover;
   margin: 0;
   border-radius: 0;
+}
+.post-cover.fail{ box-shadow: 0 8px 24px rgba(20,35,50,.10); }
+.post-cover.fail img{ display: none; }
+.post-cover.fail::after{
+  content: attr(data-ch);
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 46px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  color: rgba(255,255,255,.92);
+  text-shadow: 0 2px 12px rgba(20,40,60,.18);
 }
 @media (max-width: 1000px){
   .post-cover{ border-radius: 8px; margin-bottom: 14px; }
