@@ -161,7 +161,7 @@ def slugify(title):
 
 
 # ---------------- SEO 附属文件：sitemap.xml / robots.txt / p/<文章>/index.html ----------------
-ASSET_VER = "20261228l"
+ASSET_VER = "20261228m"
 PAGES_DIR = "p"
 
 
@@ -362,6 +362,7 @@ PAGE_TPL = """<!doctype html>
   <section id="listView" hidden>
     <p class="list-meta" id="listMeta"></p>
     <ul class="posts" id="posts"></ul>
+    <nav class="pager" id="pager" hidden></nav>
     <p class="empty" id="empty" hidden>这里还没有文章</p>
     <p class="empty" id="loadErr" hidden></p>
   </section>

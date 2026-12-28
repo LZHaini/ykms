@@ -111,6 +111,7 @@
     dir: 'posts',
     pollMs: 45000,        // 清单轮询间隔（走 CDN，不消耗 API 配额）
     apiPollMs: 300000,    // 退化为 GitHub API 时的轮询间隔
+    listPageSize: 10,     // 列表每页文章数（分页：首页/上一页/下一页/尾页）
     summaryLen: 120,
     tabs: [
       { key: '', label: '首页' },
@@ -129,6 +130,7 @@
     byFile: {},
     q: '',
     cat: '',
+    page: 1,
     view: 'list',
     stamp: '',
     loading: false,
@@ -478,6 +480,39 @@
       '</a></li>';
   }
 
+  // 每页文章数：默认取配置里的 listPageSize，可用 ?per=3 临时覆盖（方便本地验证分页）
+  var PAGE_SIZE = (function () {
+    var m = /[?&]per=(\d+)/.exec(location.search);
+    var n = m ? Number(m[1]) : Number(CFG.listPageSize || 10);
+    if (!n || n < 1) n = 10;
+    return Math.min(50, n);
+  })();
+
+  function pageTotal(n) { return Math.max(1, Math.ceil(n / PAGE_SIZE)); }
+
+  function goPage(p, total) {
+    var np = Math.min(Math.max(1, p), Math.max(1, Number(total) || 1));
+    if (np === state.page) return;
+    state.page = np;
+    renderList();
+    window.scrollTo(0, 0);
+  }
+
+  function renderPager(n) {
+    var box = $('#pager');
+    if (!box) return;
+    var total = pageTotal(n), cur = Math.min(state.page, total);
+    var all = '' +
+      '<button class="pg" type="button" data-pg="first"' + (cur <= 1 ? ' disabled' : '') + '>首页</button>' +
+      '<button class="pg" type="button" data-pg="prev"' + (cur <= 1 ? ' disabled' : '') + '>上一页</button>' +
+      '<span class="pg-info">总 ' + cur + '/' + total + ' 页</span>' +
+      '<button class="pg" type="button" data-pg="next"' + (cur >= total ? ' disabled' : '') + '>下一页</button>' +
+      '<button class="pg" type="button" data-pg="last"' + (cur >= total ? ' disabled' : '') + '>尾页</button>';
+    box.innerHTML = all;
+    box.hidden = n === 0;
+    box.dataset.total = total;
+  }
+
   function renderList() {
     var q = state.q.trim();
     var list = state.posts.filter(function (p) {
@@ -499,16 +534,27 @@
         .map(function (x) { return x.p; });
     }
 
-    $('#posts').innerHTML = list.map(function (p) { return cardHtml(p, q); }).join('');
+    var total = pageTotal(list.length);
+    if (state.page > total) state.page = total;
+    if (state.page < 1) state.page = 1;
+    var from = (state.page - 1) * PAGE_SIZE;
+    var pageItems = list.slice(from, from + PAGE_SIZE);
+
+    $('#posts').innerHTML = pageItems.map(function (p) { return cardHtml(p, q); }).join('');
     $('#empty').hidden = list.length > 0;
     if (!list.length) {
       $('#empty').textContent = q ? '没有匹配「' + q + '」的文章'
         : (state.cat ? '「' + state.cat + '」里还没有文章' : '这里还没有文章');
     }
 
-    $('#listMeta').textContent = q
+    var head = q
       ? '找到 ' + list.length + ' 篇'
       : (state.cat ? state.cat + ' · ' + list.length + ' 篇' : '共 ' + list.length + ' 篇');
+    if (list.length > PAGE_SIZE) {
+      head += '（第 ' + state.page + '/' + total + ' 页，本页 ' + pageItems.length + ' 篇）';
+    }
+    $('#listMeta').textContent = head;
+    renderPager(list.length);
   }
 
   /* ---------------- 文章目录（h2/h3 自动生成 + 滚动高亮） ---------------- */
@@ -676,13 +722,13 @@
     }
     staticPost = true;
     if (!h || h === '/') {
-      state.view = 'list'; state.cat = '';
+      state.view = 'list'; state.cat = ''; state.page = 1;
       showList();
     } else if (h === '/about') {
       state.view = 'about';
       showAbout();
     } else if (h.indexOf('/c/') === 0) {
-      state.view = 'list'; state.cat = h.slice(3);
+      state.view = 'list'; state.cat = h.slice(3); state.page = 1;
       showList();
     } else if (/\.md$/i.test(h)) {
       state.view = 'post';
@@ -858,9 +904,25 @@
 
     $('#q').addEventListener('input', function (e) {
       state.q = e.target.value;
+      state.page = 1;
       if (state.view !== 'list') location.hash = '#/';
       renderList();
     });
+
+    var pager = $('#pager');
+    if (pager) {
+      pager.addEventListener('click', function (e) {
+        var btn = e.target.closest('.pg');
+        if (!btn || btn.disabled) return;
+        var total = Number(pager.dataset.total || 1);
+        var to = state.page;
+        if (btn.dataset.pg === 'first') to = 1;
+        else if (btn.dataset.pg === 'prev') to = state.page - 1;
+        else if (btn.dataset.pg === 'next') to = state.page + 1;
+        else if (btn.dataset.pg === 'last') to = total;
+        goPage(to, total);
+      });
+    }
 
     document.addEventListener('keydown', function (e) {
       if (e.key === '/' && document.activeElement !== $('#q')) {
@@ -868,7 +930,7 @@
         $('#q').focus();
       }
       if (e.key === 'Escape' && document.activeElement === $('#q')) {
-        $('#q').value = ''; state.q = ''; renderList(); $('#q').blur();
+        $('#q').value = ''; state.q = ''; state.page = 1; renderList(); $('#q').blur();
       }
     });
 
