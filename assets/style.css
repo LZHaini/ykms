@@ -131,24 +131,54 @@ a{ color: inherit; text-decoration: none; }
   align-items: center;
   justify-content: center;
   padding: 0 16px;
+  overflow: hidden;   /* 倒影只许在天幕里荡开，不许压到下面的标签栏 */
 }
 .tagline{
   margin: 0;
   font-size: 19px;
   letter-spacing: .12em;
-  color: #fff;
-  text-shadow: 0 2px 12px rgba(20,35,50,.45);
+  color: #0f1419;
+  font-weight: 700;
+  /* 浅色主题：黑字压在白亮天幕上，用一层白光描边托底，再补一点柔和投影 */
+  text-shadow: 0 1px 0 rgba(255,255,255,.55), 0 -1px 0 rgba(255,255,255,.35), 0 2px 10px rgba(255,255,255,.5);
   max-width: 880px;
   text-align: center;
   line-height: 1.7;
 }
-.tagline .q{ display: block; text-wrap: balance; }
+.tagline .q{
+  display: block;
+  text-wrap: balance;
+  position: relative;
+}
+/* 倒影：把正文镜下来一层并渐隐（用伪元素实现，两个主题各自可控） */
+.tagline .q::after{
+  content: attr(data-q);
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  margin-top: 5px;
+  transform: scaleY(-1);
+  font: inherit;
+  letter-spacing: inherit;
+  line-height: inherit;
+  color: inherit;
+  text-align: inherit;
+  text-shadow: none;
+  opacity: .26;
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0,0,0,1), rgba(0,0,0,0) 72%);
+  mask-image: linear-gradient(to bottom, rgba(0,0,0,1), rgba(0,0,0,0) 72%);
+  pointer-events: none;
+  user-select: none;
+}
 .tagline .who{
   display: block;
-  margin-top: 8px;
+  margin-top: 12px;
   font-size: 12.5px;
   letter-spacing: .18em;
-  opacity: .82;
+  color: #0f1419;
+  font-weight: 600;
+  opacity: .72;
 }
 
 /* ============ 内容区 ============ */
@@ -919,7 +949,9 @@ mark{
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
-  .tagline .who{ font-size: 11.5px; letter-spacing: .12em; margin-top: 5px; }
+  .tagline .who{ font-size: 11.5px; letter-spacing: .12em; margin-top: 6px; }
+  /* 手机屏幕窄、行数被截断，倒影会挤到标签栏，这里只留黑字 + 白光描边 */
+  .tagline .q::after{ display: none; }
   /* 搜索框吃掉剩余宽度，指纹点缩小 */
   .topbar-in{ gap: 8px; }
   .brand{ font-size: 16px; letter-spacing: .04em; }
@@ -1179,4 +1211,10 @@ html[data-theme="dark"] .to-top{
   box-shadow: 0 4px 16px rgba(0,0,0,.45);
 }
 html[data-theme="dark"] .to-top:hover{ color: var(--accent); }
-html[data-theme="dark"] .tagline{ text-shadow: 0 2px 14px rgba(0,0,0,.65); }
+html[data-theme="dark"] .tagline{
+  color: #fff;
+  font-weight: 700;
+  text-shadow: 0 2px 14px rgba(0,0,0,.65), 0 1px 2px rgba(0,0,0,.5);
+}
+html[data-theme="dark"] .tagline .q::after{ display: none; }
+html[data-theme="dark"] .tagline .who{ color: #fff; opacity: .82; }

@@ -1261,7 +1261,9 @@
     var who = cut > 0 ? raw.slice(cut + sep) : '';
     var el = $('#tagline');
     if (!el) return;
-    el.innerHTML = '<span class="q">' + esc(text.trim()) + '</span>' +
+    var qt = esc(text.trim());
+    // data-q 供 CSS 伪元素取同一句话做倒影
+    el.innerHTML = '<span class="q" data-q="' + qt + '">' + qt + '</span>' +
       (who ? '<span class="who">— ' + esc(who.trim()) + '</span>' : '');
     el.title = '每日一言';
   }
