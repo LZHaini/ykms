@@ -784,8 +784,35 @@ mark{
   }
   .posts .post-card{ margin-bottom: 0; height: 100%; }
   .posts .card-line{ height: 100%; }
-  .posts .post-card.has-thumb .card-thumb{ width: 96px; height: 70px; }
   .posts .fav-btn{ top: 7px; right: 6px; }
+
+  /* 窄屏卡片改「封面在上、文字在下」的海报式排版：
+     小方图贴在左侧时，图下方会空出一大片，改成整宽横幅把空间吃满 */
+  .post-card.has-thumb{
+    display: block;
+    padding: 12px 13px;
+  }
+  .post-card.has-thumb .card-thumb,
+  .posts .post-card.has-thumb .card-thumb{
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    margin-bottom: 10px;
+    border-radius: 8px;
+  }
+  .post-card.has-thumb .card-thumb.fail::after{ font-size: 30px; }
+  .post-card.has-thumb .card-main{ display: block; }
+  /* 星标浮在封面右上角，文字就不必再留一条空着的右边距 */
+  .card-line:has(.card-thumb) .post-card{ padding-right: 13px; }
+  .card-line:has(.card-thumb) .fav-btn{
+    top: 16px;
+    right: 17px;
+    background: rgba(255,255,255,.72);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    box-shadow: 0 1px 6px rgba(20,40,60,.12);
+  }
 
   /* 标签横向滑动，不折成两行 */
   .tabs{
@@ -802,8 +829,6 @@ mark{
 
   .post-card{ padding: 14px 16px; padding-right: 42px; }
   .fav-btn{ top: 7px; right: 6px; }
-  .post-card.has-thumb{ gap: 10px; }
-  .post-card.has-thumb .card-thumb{ width: 92px; height: 66px; border-radius: 6px; }
   .post-title{ font-size: 15.5px; }
   .post-sum{ -webkit-line-clamp: 2; }
   #postView, .about-box{ padding: 20px 18px 24px; }
@@ -838,9 +863,23 @@ mark{
 
   .post-card{ padding: 13px 14px; padding-right: 38px; border-radius: 10px; }
   .posts{ grid-template-columns: 1fr; gap: 10px; }
-  .post-card.has-thumb{ gap: 10px; }
+  /* 单列时不需要拉伸等高，交给内容决定高度 */
+  .posts .post-card, .posts .card-line{ height: auto; }
+  /* 手机上封面更扁一点，避免一条一屏、滚动太长 */
+  .post-card.has-thumb,
+  .posts .post-card.has-thumb{ padding: 11px 12px; }
   .post-card.has-thumb .card-thumb,
-  .posts .post-card.has-thumb .card-thumb{ width: 78px; height: 58px; }
+  .posts .post-card.has-thumb .card-thumb{
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 21 / 9;
+    margin-bottom: 9px;
+  }
+  .post-card.has-thumb .card-thumb.fail::after{ font-size: 28px; }
+  .card-line:has(.card-thumb) .post-card{ padding-right: 12px; }
+  .card-line:has(.card-thumb) .fav-btn{ top: 15px; right: 16px; }
+  .post-card.has-thumb .post-title{ margin-top: 1px; }
   .post-card:hover{ transform: none; }
   .post-title{ font-size: 15px; line-height: 1.5; }
   .post-meta{ font-size: 11.5px; gap: 4px; }
@@ -878,7 +917,7 @@ mark{
   .brand{ font-size: 15px; }
   .tab{ padding: 6px 12px; font-size: 13px; }
   .post-card.has-thumb .card-thumb,
-  .posts .post-card.has-thumb .card-thumb{ width: 64px; height: 50px; }
+  .posts .post-card.has-thumb .card-thumb{ width: 100%; height: auto; }
   .post-title{ font-size: 14.5px; }
   .pager .pg{ font-size: 12px; padding: 8px 2px; }
 }
