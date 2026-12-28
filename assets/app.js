@@ -1,33 +1,50 @@
-/* 极简博客 · 单页阅读器
- * 内容：仓库里 posts/*.md（Markdown，可选 front-matter）
- * 数据源：posts/index.json（推荐，由 GitHub Action 自动生成）→ 退化为 GitHub API
- * 无构建、无依赖，纯静态文件，push 即发布
+/* Yk'm · 博客前端
+ * 内容：仓库里 posts/*.md（Markdown + 可选 front-matter）
+ * 数据源：posts/index.json（Pages 同源，轮询成本为零）→ 退化为 GitHub API
+ * 无构建、无依赖，push 即发布
  */
 (function () {
   'use strict';
 
   /* ================= 可改配置 ================= */
   var CFG = {
-    siteTitle: '我的博客',
-    owner: '',          // 留空：自动从 xxx.github.io 推断；项目页仓库也自动识别
-    repo: '',           // 留空：同上
+    siteTitle: "Yk'm",
+    tagline: '人生如逆旅，我亦是行人。',
+    about: "这里是 Yk'm 的个人博客，用来存放学习资料、收藏与随手记下的想法。\n\n- 内容用 Markdown 写作，改完 push 即生效\n- 站点托管在 GitHub Pages\n- 源码仓库：[LZHaini/ykms](https://github.com/LZHaini/ykms)",
+    footerLinks: [
+      { label: '友情链接1', url: '#' },
+      { label: '友情链接2', url: '#' }
+    ],
+    copyright: "© 2025 Yk'm 保留所有权利",
+    icp: '备案号：待填写',
+    owner: '',            // 留空：自动从 xxx.github.io 推断
+    repo: '',             // 留空：同上
     branch: 'main',
     dir: 'posts',
-    pollMs: 45000,      // 清单轮询间隔（走 CDN，不消耗 API 配额）
-    apiPollMs: 300000,  // 退化为 GitHub API 时的轮询间隔（省配额）
-    summaryLen: 120
+    pollMs: 45000,        // 清单轮询间隔（走 CDN，不消耗 API 配额）
+    apiPollMs: 300000,    // 退化为 GitHub API 时的轮询间隔
+    summaryLen: 120,
+    tabs: [
+      { key: '', label: '首页' },
+      { key: '学习资料', label: '学习资料' },
+      { key: '收藏', label: '收藏' },
+      { key: 'about', label: '关于' }
+    ]
   };
   /* =========================================== */
 
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var state = {
-    source: '',        // manifest | api | demo
+    source: '',
     files: [],
-    posts: [],         // 已解析文章
+    posts: [],
     byFile: {},
     q: '',
-    stamp: '',         // 清单签名，用于判断“是否有更新”
-    loading: false
+    cat: '',
+    view: 'list',
+    stamp: '',
+    loading: false,
+    lastApi: 0
   };
 
   /* ---------------- 小工具 ---------------- */
@@ -43,24 +60,19 @@
     return '#';
   }
 
-  function toast(msg) {
-    var el = $('.toast');
-    if (!el) {
-      el = document.createElement('div');
-      el.className = 'toast';
-      document.body.appendChild(el);
-    }
-    el.textContent = msg;
-    el.classList.add('show');
-    clearTimeout(toast._t);
-    toast._t = setTimeout(function () { el.classList.remove('show'); }, 2200);
+  function setSync(st) {
+    var box = $('#sync');
+    if (box) box.setAttribute('data-state', st || 'ok');
   }
 
-  function setSync(text, st) {
-    var box = $('#sync');
-    if (!box) return;
-    $('#syncText').textContent = text;
-    box.setAttribute('data-state', st || 'ok');
+  function fmtDate(d) {
+    if (!d) return '';
+    d = String(d).trim();
+    var m = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/.exec(d);
+    if (!m) return d;
+    var out = m[1] + '/' + ('0' + m[2]).slice(-2) + '/' + ('0' + m[3]).slice(-2);
+    if (m[4]) out += ' ' + ('0' + m[4]).slice(-2) + ':' + ('0' + m[5]).slice(-2) + ':' + ('0' + (m[6] || '00')).slice(-2);
+    return out;
   }
 
   /* ---------------- Markdown（够用的子集） ---------------- */
@@ -166,9 +178,14 @@
     return t;
   }
 
+  function readTime(body) {
+    var n = String(body).replace(/\s/g, '').length;
+    return Math.max(1, Math.round(n / 400));
+  }
+
   function parsePost(file, raw) {
     var body = raw, fm = /^---\n([\s\S]*?)\n---\n?/.exec(raw);
-    var title = '', date = '', tags = [], summary = '';
+    var title = '', date = '', tags = [], summary = '', category = '';
 
     if (fm) {
       body = raw.slice(fm[0].length);
@@ -179,6 +196,7 @@
         var v = m[2].trim().replace(/^["']|["']$/g, '');
         if (k === 'title') title = v;
         else if (k === 'date') date = v;
+        else if (k === 'category' || k === '分类') category = v;
         else if (k === 'tags' || k === 'tag') {
           tags = v.replace(/^\[|\]$/g, '').split(/[,，]/).map(function (x) { return x.trim(); }).filter(Boolean);
         } else if (k === 'summary' || k === 'description') summary = v;
@@ -197,8 +215,10 @@
 
     return {
       file: file, title: title, date: date, tags: tags,
+      category: category || '首页',
       summary: summary, body: body, raw: raw, htm: renderMd(body),
-      key: (title + ' ' + tags.join(' ') + ' ' + body).toLowerCase()
+      minutes: readTime(body),
+      key: (title + ' ' + (category || '') + ' ' + tags.join(' ') + ' ' + body).toLowerCase()
     };
   }
 
@@ -214,7 +234,7 @@
     return null;
   }
 
-  // 文章原文与清单同源（都在 Pages 上），直接相对路径取，最快也最稳
+  // 文章原文与清单同源（都在 Pages 上），相对路径最快也最稳
   function rawUrl(file) {
     return CFG.dir + '/' + encodeURI(file);
   }
@@ -231,7 +251,7 @@
       });
   }
 
-  // 单篇失败重试两次；再退到 raw.githubusercontent（跨域 CDN 偶尔更稳）
+  // 单篇失败重试一次；再退到 raw.githubusercontent
   function fetchBody(file) {
     var url = rawUrl(file);
     return fetchText(url).catch(function () {
@@ -245,7 +265,7 @@
     });
   }
 
-  // 1) 清单：posts/index.json（纯静态，走 Pages CDN，不耗 API 配额）
+  // 1) 清单：posts/index.json
   function fetchManifestFiles() {
     return fetchText(bust(CFG.dir + '/index.json')).then(function (txt) {
       var data = JSON.parse(txt);
@@ -257,7 +277,7 @@
     });
   }
 
-  // 2) 退化：GitHub Contents API（没有清单时兜底）
+  // 2) 退化：GitHub Contents API
   function fetchApiFiles() {
     var info = repoInfo();
     if (!info) throw new Error('无法确定仓库');
@@ -270,21 +290,6 @@
         .map(function (x) { return x.name; });
       if (!files.length) throw new Error('目录下没有 .md');
       return files;
-    });
-  }
-
-  function loadDemo() {
-    return new Promise(function (resolve) {
-      state.source = 'demo';
-      state.posts = DEMO.map(function (p) { return parsePost(p.file, p.raw); });
-      state.files = DEMO.map(function (p) { return p.file; });
-      state.byFile = {};
-      state.posts.forEach(function (p) { state.byFile[p.file] = p; });
-      state.loading = false;
-      setSync('演示数据', 'ok');
-      renderList();
-      route();
-      resolve();
     });
   }
 
@@ -333,7 +338,6 @@
       if (idx === 0 || /[\s,，。、\-_/|（(【[]/.test(s[idx - 1] || '')) score += 2;
       pos = idx + 1;
     }
-    // 连续子串额外加权，让“完全包含”排前面
     if (s.indexOf(q) >= 0) score += 20 + q.length;
     return score;
   }
@@ -349,31 +353,51 @@
   }
 
   /* ---------------- 渲染 ---------------- */
+  function renderTabs() {
+    var html = CFG.tabs.map(function (t) {
+      var active = (t.key === 'about')
+        ? state.view === 'about'
+        : (state.view === 'list' && state.cat === t.key);
+      var href = t.key === 'about' ? '#/about' : (t.key ? '#/c/' + encodeURIComponent(t.key) : '#/');
+      return '<a class="tab' + (active ? ' active' : '') + '" href="' + href + '">' + esc(t.label) + '</a>';
+    }).join('');
+    $('#tabs').innerHTML = html;
+  }
+
+  function metaLine(p, q) {
+    var parts = [
+      '分类：' + esc(p.category),
+      '发布时间：' + esc(fmtDate(p.date) || '未标注'),
+      '阅读 ' + p.minutes + ' 分钟'
+    ];
+    return parts.map(function (t) { return '<span>' + highlight(t, q) + '</span>'; })
+      .join('<span class="sep">·</span>');
+  }
+
   function cardHtml(p, q) {
-    var meta = [];
-    if (p.date) meta.push('<span>' + esc(p.date) + '</span><span class="dot">·</span>');
-    p.tags.forEach(function (t) {
-      meta.push('<span class="tag">' + highlight(esc(t), q) + '</span>');
-    });
     return '<li>' +
       '<a class="post-card" href="#/' + encodeURIComponent(p.file) + '">' +
       '<h2 class="post-title">' + highlight(esc(p.title), q) + '</h2>' +
-      '<div class="post-meta">' + meta.join('') + '</div>' +
+      '<div class="post-meta">' + metaLine(p, q) + '</div>' +
       '<p class="post-sum">' + highlight(esc(p.summary), q) + '</p>' +
       '</a></li>';
   }
 
   function renderList() {
     var q = state.q.trim();
-    var list = state.posts.slice();
+    var list = state.posts.filter(function (p) {
+      return !state.cat || p.category === state.cat;
+    });
 
     if (q) {
       list = list.map(function (p) {
-        var s = fuzzyScore(q, p.title) * 3;
-        var st = fuzzyScore(q, p.tags.join(' '));
-        var ss = fuzzyScore(q, p.summary);
-        var sb = fuzzyScore(q, p.key);
-        var best = Math.max(s, st * 2, ss, sb * 0.6);
+        var best = Math.max(
+          fuzzyScore(q, p.title) * 3,
+          fuzzyScore(q, p.category) * 2,
+          fuzzyScore(q, p.tags.join(' ')) * 2,
+          fuzzyScore(q, p.summary),
+          fuzzyScore(q, p.key) * 0.6
+        );
         return { p: p, score: best };
       }).filter(function (x) { return x.score > 0; })
         .sort(function (a, b) { return b.score - a.score; })
@@ -382,34 +406,45 @@
 
     $('#posts').innerHTML = list.map(function (p) { return cardHtml(p, q); }).join('');
     $('#empty').hidden = list.length > 0;
+    if (!list.length) {
+      $('#empty').textContent = q ? '没有匹配「' + q + '」的文章'
+        : (state.cat ? '「' + state.cat + '」里还没有文章' : '这里还没有文章');
+    }
 
-    var meta = q
-      ? '找到 ' + list.length + ' 篇匹配「' + esc(q) + '」'
-      : '共 ' + state.posts.length + ' 篇';
-    $('#listMeta').textContent = meta;
+    $('#listMeta').textContent = q
+      ? '找到 ' + list.length + ' 篇'
+      : (state.cat ? state.cat + ' · ' + list.length + ' 篇' : '共 ' + list.length + ' 篇');
   }
 
   function openPost(file) {
     var p = state.byFile[file];
-    if (!p && state.source === 'demo') {
-      var d = DEMO.find(function (x) { return x.file === file; });
-      if (d) p = parsePost(d.file, d.raw);
-    }
-    if (!p) { location.hash = ''; return; }
+    if (!p) { location.hash = '#/'; return; }
 
-    document.title = p.title + ' · ' + CFG.siteTitle;
-    var meta = [];
-    if (p.date) meta.push('<span>' + esc(p.date) + '</span>');
-    p.tags.forEach(function (t) { meta.push('<span class="tag">' + esc(t) + '</span>'); });
+    document.title = p.title + " - " + CFG.siteTitle;
+    var crumb = [
+      '<a href="#/">首页</a>',
+      '<span class="bar">|</span>',
+      '<span>' + esc(fmtDate(p.date) || '未标注时间') + '</span>',
+      '<span class="bar">|</span>',
+      '<span>阅读 ' + p.minutes + ' 分钟</span>'
+    ].join('');
 
     $('#postView').innerHTML =
       '<div class="post-head">' +
-      '<a class="back" href="#">← 全部文章</a>' +
       '<h1>' + esc(p.title) + '</h1>' +
-      '<div class="post-meta">' + meta.join('') + '</div>' +
+      '<div class="crumb">' + crumb + '</div>' +
       '</div>' +
-      '<div class="post-body">' + p.htm + '</div>';
+      '<div class="post-body">' + p.htm + '</div>' +
+      '<a class="btn-back" href="#/">返回文章列表</a>';
 
+    $('#listView').hidden = true;
+    $('#postView').hidden = false;
+    window.scrollTo(0, 0);
+  }
+
+  function showAbout() {
+    document.title = '关于 - ' + CFG.siteTitle;
+    $('#postView').innerHTML = '<div class="about-box"><h1>关于</h1>' + renderMd(CFG.about) + '</div>';
     $('#listView').hidden = true;
     $('#postView').hidden = false;
     window.scrollTo(0, 0);
@@ -418,17 +453,47 @@
   function showList() {
     document.title = CFG.siteTitle;
     $('#postView').hidden = true;
-    $('#listView').hidden = false;
     $('#postView').innerHTML = '';
+    $('#listView').hidden = false;
+    renderList();
   }
 
   function route() {
-    var h = decodeURIComponent(location.hash.replace(/^#\/?/, ''));
-    if (h && /\.md$/i.test(h)) openPost(h);
-    else showList();
+    var h = decodeURIComponent(location.hash.replace(/^#/, ''));
+    if (!h || h === '/') {
+      state.view = 'list'; state.cat = '';
+      showList();
+    } else if (h === '/about') {
+      state.view = 'about';
+      showAbout();
+    } else if (h.indexOf('/c/') === 0) {
+      state.view = 'list'; state.cat = h.slice(3);
+      showList();
+    } else if (/\.md$/i.test(h)) {
+      state.view = 'post';
+      openPost(h.replace(/^\/+/, ''));
+    } else {
+      state.view = 'list'; state.cat = '';
+      showList();
+    }
+    renderTabs();
   }
 
   /* ---------------- 主流程 ---------------- */
+  function loadDemo() {
+    return new Promise(function (resolve) {
+      state.source = 'demo';
+      state.posts = DEMO.map(function (p) { return parsePost(p.file, p.raw); });
+      state.files = DEMO.map(function (p) { return p.file; });
+      state.byFile = {};
+      state.posts.forEach(function (p) { state.byFile[p.file] = p; });
+      state.loading = false;
+      setSync('ok');
+      route();
+      resolve();
+    });
+  }
+
   function load() {
     if (state.loading) return;
     state.loading = true;
@@ -449,40 +514,36 @@
 
     ready.then(function (files) {
       state.stamp = JSON.stringify(files);
-      $('#listMeta').textContent = '加载中…';
       return fetchAll(files).then(function (posts) {
         state.posts = posts;
         state.files = files;
         state.byFile = {};
         posts.forEach(function (p) { state.byFile[p.file] = p; });
         state.loading = false;
-        setSync('已同步', 'ok');
-        renderList();
+        setSync('ok');
         route();
         if (!posts.length && files.length) {
           $('#loadErr').hidden = false;
           $('#loadErr').innerHTML = '清单里有 ' + files.length +
             ' 个文件，但一个都没取到。<br>请确认 <code>' + esc(CFG.dir) +
-            '/</code> 目录下的 .md 文件名与清单完全一致（含大小写）。';
+            '/</code> 下的 .md 文件名与清单完全一致（含大小写）。';
         }
       });
     }).catch(function (e) {
       state.loading = false;
-      setSync('未同步', 'err');
+      setSync('err');
       $('#loadErr').hidden = false;
       $('#loadErr').innerHTML =
         '读不到文章列表。<br>请确认仓库里有 <code>' + esc(CFG.dir) + '/index.json</code>' +
-        '（或按 README 开启自动生成清单的 Action），<br>并确认 Pages 已部署到该仓库。';
-      $('#listMeta').textContent = '';
+        '，并确认 Pages 已部署到该仓库。';
       console.error(e);
     });
   }
 
-  // 静默检查更新：只拉清单，比对签名
   function check() {
     if (state.source === 'demo' || state.source === '' || state.loading) return;
     if (document.hidden) return;
-    if (state.source === 'api' && Date.now() - (state.lastApi || 0) < CFG.apiPollMs) return;
+    if (state.source === 'api' && Date.now() - state.lastApi < CFG.apiPollMs) return;
 
     var p = state.source === 'api' ? fetchApiFiles() : fetchManifestFiles();
     p.then(function (files) {
@@ -490,25 +551,31 @@
       var stamp = JSON.stringify(files);
       if (stamp !== state.stamp) {
         state.stamp = stamp;
-        setSync('有新文章', 'busy');
+        setSync('busy');
         state.loading = false;
         load();
-        toast('已同步最新文章');
       } else {
-        setSync('已同步', 'ok');
+        setSync('ok');
       }
     }).catch(function () {
-      setSync('同步暂停', 'err');
+      setSync('err');
     });
   }
 
   function bind() {
     $('#brand').textContent = CFG.siteTitle;
     document.title = CFG.siteTitle;
+    $('#tagline').textContent = CFG.tagline;
+    $('#copyright').textContent = CFG.copyright;
+    $('#icp').textContent = CFG.icp;
+    $('#footLinks').innerHTML = CFG.footerLinks.map(function (l) {
+      return '<a href="' + safeUrl(l.url) + '"' + (/^https?:/i.test(l.url) ? ' target="_blank" rel="noopener"' : '') + '>' +
+        esc(l.label) + '</a>';
+    }).join('');
 
     $('#q').addEventListener('input', function (e) {
       state.q = e.target.value;
-      if ($('#postView').hidden === false) location.hash = '';
+      if (state.view !== 'list') location.hash = '#/';
       renderList();
     });
 
@@ -522,44 +589,35 @@
       }
     });
 
-    $('#footRight').addEventListener('click', function (e) {
-      e.preventDefault();
-      location.hash = '';
-    });
-
     window.addEventListener('hashchange', route);
     document.addEventListener('visibilitychange', function () {
       if (!document.hidden) check();
     });
-
-    $('#footLeft').textContent = '用 Markdown 写作 · 由 GitHub Pages 托管';
   }
 
   /* ---------------- 演示数据（?demo=1） ---------------- */
   var DEMO = [
     {
       file: 'hello-world.md',
-      raw: '---\ntitle: 你好，世界\ndate: 2026-12-28\ntags: [开始, 说明]\n---\n\n' +
-        '这是第一篇文章，也是这个博客的模板。整个站点只有三个文件：\n\n' +
+      raw: '---\ntitle: 你好，世界\ndate: 2026-12-28 10:20:00\ncategory: 首页\ntags: [开始, 说明]\n---\n\n' +
+        '这是第一篇文章，也是这个博客的模板。整站只有三个文件：\n\n' +
         '- `index.html` 页面骨架\n- `assets/style.css` 样式\n- `assets/app.js` 逻辑\n\n' +
         '> 写新文章只需要在 `posts/` 里加一个 `.md` 文件，push 上去就发布了。\n\n' +
         '## 支持的写法\n\n' +
         '**粗体**、*斜体*、~~删除线~~、`行内代码`、[链接](https://pages.github.com)。\n\n' +
-        '```js\nconst hello = "world";\nconsole.log(hello);\n```\n\n' +
-        '1. 有序列表\n2. 第二项\n\n- 无序列表\n- 第二项\n\n---\n\n最后一段普通文字。'
+        '```js\nconst hello = "world";\n```\n\n1. 有序列表\n2. 第二项\n\n- 无序列表\n- 第二项\n\n---\n\n最后一段普通文字。'
     },
     {
       file: '2026-12-27-search.md',
-      raw: '---\ntitle: 关于模糊搜索\ndate: 2026-12-27\ntags: [功能]\n---\n\n' +
+      raw: '---\ntitle: 关于模糊搜索\ndate: 2026-12-27 09:12:00\ncategory: 学习资料\ntags: [功能, 搜索]\n---\n\n' +
         '搜索框支持模糊匹配：输入的字不必连续，只要按顺序出现就能命中。\n\n' +
-        '比如输入「模搜」可以找到这篇文章；输入「git pages」也能命中文中提到 GitHub Pages 的段落。\n\n' +
-        '按 `/` 可以快速聚焦搜索框，`Esc` 清空。'
+        '比如输入「模搜」可以找到这篇文章。\n\n按 `/` 可以快速聚焦搜索框，`Esc` 清空。'
     },
     {
       file: '2026-12-26-write.md',
-      raw: '---\ntitle: 写作流程\ndate: 2026-12-26\ntags: [流程, Markdown]\n---\n\n' +
-        '1. 新建 `posts/2026-12-29-标题.md`\n2. 顶部写 front-matter（title / date / tags）\n3. 下面直接写 Markdown\n4. `git add . && git commit -m "新文章" && git push`\n\n' +
-        '推送后 Action 会重新生成 `posts/index.json`，几十秒后页面自动刷新出这篇。'
+      raw: '---\ntitle: 写作与发布流程\ndate: 2026-12-26 21:40:00\ncategory: 学习资料\ntags: [流程, Markdown]\n---\n\n' +
+        '1. 新建 `posts/2026-12-29-标题.md`\n2. 顶部写 front-matter\n3. 下面写 Markdown\n4. push 上去\n\n' +
+        '推送后 `posts/index.json` 更新，页面自动加载新文章。'
     }
   ];
 
@@ -572,6 +630,7 @@
 
   function init() {
     bind();
+    renderTabs();
     load();
     setInterval(check, CFG.pollMs);
   }
