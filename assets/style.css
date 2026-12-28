@@ -208,6 +208,32 @@ a{ color: inherit; text-decoration: none; }
   transform: translateY(-1px);
   box-shadow: 0 6px 20px rgba(20,40,60,.12);
 }
+/* 列表卡片左侧封面小图 */
+.post-card.has-thumb{
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+.post-card.has-thumb .card-thumb{
+  flex: 0 0 auto;
+  width: 118px;
+  height: 84px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: rgba(0,0,0,.04);
+  box-shadow: 0 1px 6px rgba(20,40,60,.10);
+}
+.post-card.has-thumb .card-thumb img{
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.post-card.has-thumb .card-main{
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+}
 .post-title{
   margin: 0;
   font-size: 16.5px;
@@ -539,6 +565,8 @@ mark{
   .brand{ font-size: 16.5px; }
   .wrap{ padding: 0 12px 28px; }
   .post-card{ padding: 14px 16px; }
+  .post-card.has-thumb{ gap: 10px; }
+  .post-card.has-thumb .card-thumb{ width: 92px; height: 66px; border-radius: 6px; }
   .post-title{ font-size: 15.5px; }
   #postView, .about-box{ padding: 20px 18px 24px; }
   .post-head h1{ font-size: 18px; }

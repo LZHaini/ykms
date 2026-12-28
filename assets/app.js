@@ -113,6 +113,7 @@
     apiPollMs: 300000,    // 退化为 GitHub API 时的轮询间隔
     listPageSize: 10,     // 列表每页文章数（分页：首页/上一页/下一页/尾页）
     coverApi: 'https://api.elaina.cat/random/',   // 文章页封面随机图接口（改成 '' 就关掉封面）
+    cardThumb: true,      // 列表卡片左侧的封面小图（沿用 coverApi，false 关掉）
     summaryLen: 120,
     tabs: [
       { key: '', label: '首页' },
@@ -473,11 +474,17 @@
   }
 
   function cardHtml(p, q) {
+    var thumb = (CFG.cardThumb && CFG.coverApi)
+      ? '<span class="card-thumb"><img src="' + CFG.coverApi + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.style.display=\'none\'"></span>'
+      : '';
     return '<li>' +
-      '<a class="post-card" href="#/' + encodeURIComponent(p.file) + '">' +
+      '<a class="post-card' + (thumb ? ' has-thumb' : '') + '" href="#/' + encodeURIComponent(p.file) + '">' +
+      thumb +
+      '<span class="card-main">' +
       '<h2 class="post-title">' + highlight(esc(p.title), q) + '</h2>' +
       '<div class="post-meta">' + metaLine(p, q) + '</div>' +
       '<p class="post-sum">' + highlight(esc(p.summary), q) + '</p>' +
+      '</span>' +
       '</a></li>';
   }
 
