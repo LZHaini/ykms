@@ -470,13 +470,42 @@
   }
 
   /* ---------------- 渲染 ---------------- */
+  /* ---------------- 收藏（存在本机 localStorage，不依赖后端） ---------------- */
+  var FAV_KEY = 'ykms.favs';
+  var FAV_TAB = '收藏';
+  var FAVS = (function () {
+    try {
+      var a = JSON.parse(localStorage.getItem(FAV_KEY) || '[]');
+      return Array.isArray(a) ? a.filter(function (x) { return typeof x === 'string'; }) : [];
+    } catch (e) { return []; }
+  })();
+
+  function favHas(file) { return FAVS.indexOf(file) >= 0; }
+
+  function favToggle(file) {
+    var i = FAVS.indexOf(file);
+    if (i >= 0) FAVS.splice(i, 1); else FAVS.unshift(file);
+    try { localStorage.setItem(FAV_KEY, JSON.stringify(FAVS)); } catch (e) {}
+    return i < 0;   // true = 现在已收藏
+  }
+
+  function paintFavBtn(btn, on) {
+    if (!btn) return;
+    btn.classList.toggle('on', on);
+    btn.innerHTML = on ? '★ 已收藏' : '☆ 收藏';
+    btn.title = on ? '取消收藏' : '收藏';
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+
   function renderTabs() {
     var html = CFG.tabs.map(function (t) {
       var active = (t.key === 'about')
         ? state.view === 'about'
         : (state.view === 'list' && state.cat === t.key);
       var href = t.key === 'about' ? '#/about' : (t.key ? '#/c/' + encodeURIComponent(t.key) : '#/');
-      return '<a class="tab' + (active ? ' active' : '') + '" href="' + href + '">' + esc(t.label) + '</a>';
+      var label = esc(t.label);
+      if (t.key === FAV_TAB && FAVS.length) label += '<em class="tab-num">' + FAVS.length + '</em>';
+      return '<a class="tab' + (active ? ' active' : '') + '" href="' + href + '">' + label + '</a>';
     }).join('');
     $('#tabs').innerHTML = html;
   }
@@ -495,7 +524,7 @@
     var thumb = (CFG.cardThumb && CFG.coverApi)
       ? '<span class="card-thumb"><img src="' + coverUrl(p.file) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentNode.style.display=\'none\'"></span>'
       : '';
-    return '<li>' +
+    return '<li class="card-line">' +
       '<a class="post-card' + (thumb ? ' has-thumb' : '') + '" href="#/' + encodeURIComponent(p.file) + '">' +
       thumb +
       '<span class="card-main">' +
@@ -503,7 +532,13 @@
       '<div class="post-meta">' + metaLine(p, q) + '</div>' +
       '<p class="post-sum">' + highlight(esc(p.summary), q) + '</p>' +
       '</span>' +
-      '</a></li>';
+      '</a>' +
+      '<button class="fav-btn' + (favHas(p.file) ? ' on' : '') + '" type="button" data-fav="' + esc(p.file) + '"' +
+      ' title="' + (favHas(p.file) ? '取消收藏' : '收藏') + '"' +
+      ' aria-pressed="' + (favHas(p.file) ? 'true' : 'false') + '"' +
+      ' aria-label="' + (favHas(p.file) ? '取消收藏' : '收藏') + '">' +
+      (favHas(p.file) ? '★' : '☆') + '</button>' +
+      '</li>';
   }
 
   // 每页文章数：默认取配置里的 listPageSize，可用 ?per=3 临时覆盖（方便本地验证分页）
@@ -541,9 +576,16 @@
 
   function renderList() {
     var q = state.q.trim();
+    var favMode = state.cat === FAV_TAB;
     var list = state.posts.filter(function (p) {
+      if (favMode) return favHas(p.file);          // 收藏页：只看自己收藏过的
       return !state.cat || p.category === state.cat;
     });
+    if (favMode) {
+      list = list.slice().sort(function (a, b) {
+        return FAVS.indexOf(a.file) - FAVS.indexOf(b.file);   // 最近收藏的排前面
+      });
+    }
 
     if (q) {
       list = list.map(function (p) {
@@ -570,12 +612,14 @@
     $('#empty').hidden = list.length > 0;
     if (!list.length) {
       $('#empty').textContent = q ? '没有匹配「' + q + '」的文章'
-        : (state.cat ? '「' + state.cat + '」里还没有文章' : '这里还没有文章');
+        : (favMode ? '还没有收藏的文章 —— 点卡片右上角的 ☆ 就能收藏，再点 ★ 取消'
+          : (state.cat ? '「' + state.cat + '」里还没有文章' : '这里还没有文章'));
     }
 
     var head = q
       ? '找到 ' + list.length + ' 篇'
-      : (state.cat ? state.cat + ' · ' + list.length + ' 篇' : '共 ' + list.length + ' 篇');
+      : (favMode ? '收藏 · ' + list.length + ' 篇'
+        : (state.cat ? state.cat + ' · ' + list.length + ' 篇' : '共 ' + list.length + ' 篇'));
     if (list.length > PAGE_SIZE) {
       head += '（第 ' + state.page + '/' + total + ' 页，本页 ' + pageItems.length + ' 篇）';
     }
@@ -727,6 +771,9 @@
       '<div class="post-head">' +
       '<h1>' + esc(p.title) + '</h1>' +
       '<div class="crumb">' + crumb + '</div>' +
+      '<button class="fav-btn post-fav' + (favHas(p.file) ? ' on' : '') + '" type="button"' +
+      ' data-fav="' + esc(p.file) + '" aria-pressed="' + (favHas(p.file) ? 'true' : 'false') + '">' +
+      (favHas(p.file) ? '★ 已收藏' : '☆ 收藏') + '</button>' +
       '</div>' +
       '<div class="post-body">' + p.htm + '</div>' +
       postnav +
@@ -1066,6 +1113,25 @@
     });
 
     window.addEventListener('scroll', paintProgress, { passive: true });
+
+    // 收藏 / 取消收藏：列表卡片上的小星和文章页的按钮共用一套逻辑
+    document.addEventListener('click', function (e) {
+      var btn = e.target.closest ? e.target.closest('.fav-btn') : null;
+      if (!btn) return;
+      e.preventDefault();
+      var file = btn.getAttribute('data-fav');
+      var on = favToggle(file);
+      if (btn.classList.contains('post-fav')) {
+        paintFavBtn(btn, on);
+      } else {
+        btn.classList.toggle('on', on);
+        btn.innerHTML = on ? '★' : '☆';
+        btn.title = on ? '取消收藏' : '收藏';
+        btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      }
+      renderTabs();
+      if (state.view === 'list' && state.cat === FAV_TAB) renderList();
+    });
 
     window.addEventListener('hashchange', route);
     document.addEventListener('visibilitychange', function () {
