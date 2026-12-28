@@ -114,6 +114,10 @@
     listPageSize: 10,     // 列表每页文章数（分页：首页/上一页/下一页/尾页）
     coverApi: 'https://api.elaina.cat/random/',   // 文章页封面随机图接口（改成 '' 就关掉封面）
     cardThumb: true,      // 列表卡片左侧的封面小图（沿用 coverApi，false 关掉）
+    // 每日一言：名人名言接口（返回 [{"mingrenmingyan":"句子——作者"}]）。
+    // 一天只取一次并存在本机，接口不通/超时就退回本地 quotes 按日轮换；改成 '' 则只用本地 quotes。
+    quoteApi: 'https://v.api.aa1.cn/api/api-wenan-mingrenmingyan/index.php?aa1=json',
+    quoteApiTimeout: 5000,
     summaryLen: 120,
     tabs: [
       { key: '', label: '首页' },
@@ -946,15 +950,59 @@
     return today.val;
   }
 
-  function renderQuote() {
-    var raw = quoteOfDay();
+  function paintTagline(raw) {
     var cut = raw.lastIndexOf(' —— ');
+    var sep = 4;
+    if (cut < 0) { cut = raw.lastIndexOf('——'); sep = 2; }
     var text = cut > 0 ? raw.slice(0, cut) : raw;
-    var who = cut > 0 ? raw.slice(cut + 4) : '';
+    var who = cut > 0 ? raw.slice(cut + sep) : '';
     var el = $('#tagline');
-    el.innerHTML = '<span class="q">' + esc(text) + '</span>' +
-      (who ? '<span class="who">— ' + esc(who) + '</span>' : '');
+    if (!el) return;
+    el.innerHTML = '<span class="q">' + esc(text.trim()) + '</span>' +
+      (who ? '<span class="who">— ' + esc(who.trim()) + '</span>' : '');
     el.title = '每日一言';
+  }
+
+  // ---- 每日一言：优先取远端名人名言接口，一天只认一句（LocalStorage 记当天）----
+  function dayKey(offset) {
+    var d = new Date();
+    var t = new Date(d.getFullYear(), d.getMonth(), d.getDate() + (offset || 0));
+    return 'ykms.quote.' + t.getFullYear() + '-' + (t.getMonth() + 1) + '-' + t.getDate();
+  }
+  function cacheGet(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+  function cacheSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+
+  function extractQuote(j) {
+    var v = '';
+    if (Array.isArray(j)) v = j[0] || '';
+    else if (j && typeof j === 'object') v = j.mingrenmingyan || j.content || j.text || j.data || '';
+    if (v && typeof v === 'object') v = v.mingrenmingyan || v.content || v.text || '';
+    if (typeof v !== 'string') return '';
+    v = v.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+    return v.length >= 4 ? v : '';
+  }
+
+  function renderQuote() {
+    var cached = cacheGet(dayKey(0));
+    if (cached) { paintTagline(cached); return; }
+    paintTagline(quoteOfDay());            // 先本地秒出，接口回来再替换
+    if (!CFG.quoteApi || !window.fetch) return;
+
+    var ctl = window.AbortController ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctl) ctl.abort(); }, CFG.quoteApiTimeout || 5000);
+    var opt = { cache: 'no-store' };
+    if (ctl) opt.signal = ctl.signal;
+    fetch(CFG.quoteApi, opt)
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        var s = extractQuote(j);
+        if (!s) return;
+        if (s === cacheGet(dayKey(-1))) return;      // 跟昨天撞了就不换
+        cacheSet(dayKey(0), s);
+        paintTagline(s);
+      })
+      .catch(function () {})                        // 接口挂了就保留本地那句
+      .then(function () { clearTimeout(timer); });
   }
 
   function bind() {

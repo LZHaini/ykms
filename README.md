@@ -136,7 +136,8 @@ git push
 var CFG = {
   siteTitle: "Yk'm",                       // 站点名（顶栏和标题）
   tagline: '人生如逆旅，我亦是行人。',        // quotes 为空时的固定标语
-  quotes: ['句子 —— 作者', ...],            // 每日一言：每天自动换一句，一轮走完才重复
+  quotes: ['句子 —— 作者', ...],            // 本地兜底的每日一言（接口不通时按天轮换）
+  quoteApi: 'https://v.api.aa1.cn/api/api-wenan-mingrenmingyan/index.php?aa1=json',  // 名人名言接口，'' 关闭
   about: '关于页的正文，支持 Markdown',       // 「关于」标签的内容
   footerLinks: [{ label: '友情链接1', url: '#' }],
   copyright: "© 2025 Yk'm 保留所有权利",
@@ -152,7 +153,7 @@ var CFG = {
 
 - 换背景图：直接替换 `assets/bg.jpg`（建议 1920×1080 左右，横版风景）。
 - 换主色：`assets/style.css` 里的 `--accent`（默认 `#4a90d9`）。
-- 每日一言：`CFG.quotes` 里每行一句、格式「句子 —— 作者」，头图每天自动换一句；按天取号且一轮之内不重复，列表 85 句就是 85 天一轮，换完重新洗牌再来。同一天所有人看到的是同一句，纯前端计算，不需要后端。
+- 每日一言：先读远端名人名言接口 `CFG.quoteApi`（`https://v.api.aa1.cn/api/api-wenan-mingrenmingyan/index.php?aa1=json`，返回 `[{"mingrenmingyan":"句子——作者"}]`，超时 `quoteApiTimeout` 默认 5 秒），**一天只认一句**并存进浏览器 `localStorage`，页面先显示本地 `CFG.quotes` 里的当日那句、接口回来再替换；接口不通或超时就一直用本地那句。本地 `CFG.quotes` 格式「句子 —— 作者」，按天取号、一轮之内不重复（85 句就是 85 天一轮）→ 把 `quoteApi` 设成 `''` 就退回纯本地轮换。
 - 增删顶部标签：改 `CFG.tabs`，`key` 就是文章的 `category` 值；`about` 这一项是固定名字。
 
 页面内部全是相对路径，部署在 `/ykms/` 这类子路径下也不用改配置。
