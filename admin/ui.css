@@ -13,6 +13,25 @@
 }
 *{ box-sizing: border-box; }
 html, body{ height: 100%; }
+
+/* 滚动条：细、主题色 */
+:root{
+  --sb: rgba(74,144,217,.42);
+  --sb-hover: rgba(74,144,217,.72);
+}
+html{ scrollbar-width: thin; scrollbar-color: var(--sb) transparent; }
+::-webkit-scrollbar{ width: 8px; height: 8px; }
+::-webkit-scrollbar-track{ background: transparent; }
+::-webkit-scrollbar-thumb{
+  background: var(--sb);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  min-height: 40px;
+}
+::-webkit-scrollbar-thumb:hover{ background: var(--sb-hover); background-clip: padding-box; }
+::-webkit-scrollbar-thumb:active{ background: rgba(74,144,217,.88); background-clip: padding-box; }
+::-webkit-scrollbar-corner{ background: transparent; }
 body{
   margin: 0;
   background: var(--bg);
